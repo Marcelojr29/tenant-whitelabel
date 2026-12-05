@@ -65,3 +65,18 @@
 .twl-dialog-backdrop {
   background: rgb(15 23 42 / 0.45);
 }
+
+/* Impressão / "Exportar PDF": só o conteúdo da página, sem menu lateral nem controles. */
+@media print {
+  .no-print,
+  aside,
+  header:has(button[aria-label='Abrir menu']) {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  main {
+    padding: 0 !important;
+  }
+}

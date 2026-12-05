@@ -36,3 +36,17 @@ export const PLAN_LABEL: Record<PlanKey, string> = {
   pro: 'Pro',
   business: 'Business',
 };
+
+/** Nomes curtos dos módulos, para listas compactas (ex.: tabela de tenants). */
+export const MODULE_SHORT: Record<ModuleKey, string> = {
+  catalog: 'Catálogo',
+  inventory: 'Estoque',
+  pos: 'PDV',
+  sales: 'Vendas',
+  customers: 'Clientes',
+  finance: 'Financeiro',
+  reports: 'Relatórios',
+  loyalty: 'Fidelidade',
+  fiscal: 'Fiscal',
+  ecommerce: 'E-commerce',
+};

@@ -3,6 +3,8 @@ import type {
   Id,
   Page,
   Product,
+  ProductImageUploadResponse,
+  ProductImportResult,
   ProductInput,
   ProductListItem,
   ProductListQuery,
@@ -48,5 +50,19 @@ export class ProductsApi {
   /** DELETE /products/:id */
   remove(id: Id) {
     return this.api.delete(`/products/${id}`);
+  }
+
+  /** POST /products/images (multipart, campo 'file') */
+  uploadImage(file: File) {
+    const form = new FormData();
+    form.append('file', file);
+    return this.api.upload<ProductImageUploadResponse>('/products/images', form);
+  }
+
+  /** POST /products/import (multipart, campo 'file', CSV) */
+  importSheet(file: File) {
+    const form = new FormData();
+    form.append('file', file);
+    return this.api.upload<ProductImportResult>('/products/import', form);
   }
 }

@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   inject,
+  input,
   linkedSignal,
   signal,
 } from '@angular/core';
@@ -28,6 +29,7 @@ import { PageHeader } from '@shared/ui/page-header';
 import { Pagination } from '@shared/ui/pagination';
 import { SearchInput } from '@shared/ui/search-input';
 import { StatusPill, Tone } from '@shared/ui/status-pill';
+import { ImportProductsDialog } from './import-products-dialog';
 
 const STATUS: Record<ProductStatus, { label: string; tone: Tone }> = {
   active: { label: 'Ativo', tone: 'success' },
@@ -58,6 +60,9 @@ const STATUS: Record<ProductStatus, { label: string; tone: Tone }> = {
   template: `
     <ui-page-header title="Produtos" eyebrow="Catálogo">
       @if (canWrite()) {
+        <button uiButton variant="secondary" type="button" (click)="importSheet()">
+          <ui-icon name="upload" [size]="17" /> Importar planilha
+        </button>
         <a uiButton routerLink="/produtos/novo"><ui-icon name="plus" [size]="18" /> Novo produto</a>
       }
     </ui-page-header>
@@ -85,6 +90,27 @@ const STATUS: Record<ProductStatus, { label: string; tone: Tone }> = {
       </div>
     </div>
 
+    @if (selection().size > 0 && canWrite()) {
+      <div
+        class="flex flex-wrap items-center gap-3 rounded-xl border border-primary-muted bg-primary-soft px-4 py-2.5 text-sm"
+        role="status"
+      >
+        <strong>{{ selection().size }} selecionado(s)</strong>
+        <button uiButton size="sm" variant="secondary" type="button" (click)="bulkStatus(true)">
+          Ativar
+        </button>
+        <button uiButton size="sm" variant="secondary" type="button" (click)="bulkStatus(false)">
+          Inativar
+        </button>
+        <button
+          type="button"
+          class="ml-auto text-[13px] font-medium text-primary hover:underline"
+          (click)="selection.set(emptySelection)"
+        >
+          Limpar seleção
+        </button>
+      </div>
+    }
     <ui-card [flush]="true">
       @if (list.error()) {
         <p class="m-0 p-5 text-sm text-danger-fg" role="alert">{{ errorText() }}</p>
@@ -94,6 +120,8 @@ const STATUS: Record<ProductStatus, { label: string; tone: Tone }> = {
         [rows]="list.value()?.items ?? []"
         [loading]="list.isLoading()"
         [clickable]="canWrite()"
+        [selectable]="canWrite()"
+        [(selection)]="selection"
         [trackBy]="trackById"
         emptyTitle="Nenhum produto encontrado"
         emptyText="Ajuste os filtros ou cadastre um novo produto."
@@ -103,7 +131,15 @@ const STATUS: Record<ProductStatus, { label: string; tone: Tone }> = {
           @switch (col.key) {
             @case ('name') {
               <div class="flex items-center gap-3">
-                <ui-avatar [name]="row.name" [size]="40" />
+                @if (row.thumbnailUrl) {
+                  <img
+                    [src]="row.thumbnailUrl"
+                    alt=""
+                    class="h-10 w-10 shrink-0 rounded-lg object-cover"
+                  />
+                } @else {
+                  <ui-avatar [name]="row.name" [size]="40" />
+                }
                 <div class="min-w-0">
                   <p class="m-0 truncate font-semibold">{{ row.name }}</p>
                   <p class="m-0 text-xs text-muted">{{ row.sku }}</p>
@@ -154,7 +190,11 @@ export class ProductsPage {
   protected readonly canWrite = computed(() => this.auth.can('products:write'));
 
   protected readonly status = signal<string>('');
-  protected readonly search = signal('');
+  /** Termo inicial vindo da busca global (?q=). */
+  readonly q = input<string>();
+  protected readonly search = linkedSignal(() => this.q() ?? '');
+  protected readonly selection = signal<ReadonlySet<unknown>>(new Set());
+  protected readonly emptySelection: ReadonlySet<unknown> = new Set();
   protected readonly categoryId = signal('');
   protected readonly pageSize = 20;
   /** Volta para a página 1 sempre que algum filtro muda. */
@@ -197,6 +237,27 @@ export class ProductsPage {
       { value: 'inactive', label: 'Inativos', count: c?.inactive },
     ];
   });
+
+  protected async importSheet() {
+    const imported = await this.dialog.open<boolean>(ImportProductsDialog, undefined, '560px');
+    if (imported) {
+      this.list.reload();
+      this.counts.reload();
+    }
+  }
+
+  protected async bulkStatus(active: boolean) {
+    const ids = [...this.selection()] as string[];
+    const results = await Promise.allSettled(
+      ids.map((id) => firstValueFrom(this.api.setStatus(id, { active }))),
+    );
+    const failed = results.filter((r) => r.status === 'rejected').length;
+    if (failed) this.toast.error(`${failed} produto(s) não puderam ser atualizados.`);
+    else this.toast.success(active ? 'Produtos ativados.' : 'Produtos inativados.');
+    this.selection.set(this.emptySelection);
+    this.list.reload();
+    this.counts.reload();
+  }
 
   protected edit(row: ProductListItem) {
     void this.router.navigate(['/produtos', row.id]);

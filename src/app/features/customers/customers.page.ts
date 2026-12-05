@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   inject,
+  input,
   linkedSignal,
   signal,
 } from '@angular/core';
@@ -53,6 +54,11 @@ const SEGMENT: Record<CustomerSegment, { label: string; tone: Tone }> = {
   host: { class: 'flex flex-col gap-5' },
   template: `
     <ui-page-header title="Clientes" eyebrow="Relacionamento">
+      <ui-search-input
+        class="w-full sm:w-[300px]"
+        [(value)]="search"
+        placeholder="Buscar por nome, CPF ou telefone"
+      />
       @if (canWrite()) {
         <button uiButton type="button" (click)="openForm(null)">
           <ui-icon name="user-plus" [size]="18" /> Novo cliente
@@ -62,14 +68,9 @@ const SEGMENT: Record<CustomerSegment, { label: string; tone: Tone }> = {
 
     <div class="flex flex-wrap items-center gap-3">
       <ui-filter-chips [options]="chips" [(value)]="segment" label="Segmento" />
-      <ui-search-input
-        class="ml-auto min-w-56 flex-1 sm:max-w-sm"
-        [(value)]="search"
-        placeholder="Buscar por nome, e-mail, telefone ou CPF"
-      />
     </div>
 
-    <div class="grid gap-4" [class]="selectedId() ? 'xl:grid-cols-[1fr_360px]' : ''">
+    <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
       <ui-card [flush]="true">
         <ui-data-table
           [columns]="columns"
@@ -77,6 +78,7 @@ const SEGMENT: Record<CustomerSegment, { label: string; tone: Tone }> = {
           [loading]="list.isLoading()"
           [clickable]="true"
           [trackBy]="trackById"
+          [activeKey]="selectedId()"
           emptyTitle="Nenhum cliente encontrado"
           (rowClick)="selectedId.set($event.id)"
         >
@@ -88,10 +90,13 @@ const SEGMENT: Record<CustomerSegment, { label: string; tone: Tone }> = {
                   <div class="min-w-0">
                     <p class="m-0 truncate font-semibold">{{ row.name }}</p>
                     <p class="m-0 truncate text-xs text-muted">
-                      {{ row.email ?? row.phone ?? '—' }}
+                      {{ row.email ?? '—' }}
                     </p>
                   </div>
                 </div>
+              }
+              @case ('phone') {
+                {{ row.phone ?? '—' }}
               }
               @case ('last') {
                 {{ row.lastPurchaseAt ? (row.lastPurchaseAt | dateBr) : 'Nunca' }}
@@ -119,24 +124,14 @@ const SEGMENT: Record<CustomerSegment, { label: string; tone: Tone }> = {
                   <ui-avatar [name]="c.name" [size]="48" [soft]="true" />
                   <div>
                     <p class="m-0 text-base font-semibold">{{ c.name }}</p>
-                    <ui-status-pill [tone]="segmentMap[c.segment].tone">{{
-                      segmentMap[c.segment].label
-                    }}</ui-status-pill>
+                    <p class="m-0 text-xs text-muted">Cliente desde {{ c.createdAt | dateBr }}</p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  class="text-[13px] font-medium text-muted hover:text-ink"
-                  (click)="selectedId.set(null)"
-                >
-                  Fechar
-                </button>
+                <ui-status-pill [tone]="segmentMap[c.segment].tone">{{
+                  segmentMap[c.segment].label
+                }}</ui-status-pill>
               </div>
-              <dl class="m-0 grid grid-cols-2 gap-3">
-                <div>
-                  <dt class="text-xs text-muted">Total gasto</dt>
-                  <dd class="m-0 font-semibold">{{ c.totalSpent | brl }}</dd>
-                </div>
+              <dl class="m-0 grid grid-cols-3 gap-3">
                 <div>
                   <dt class="text-xs text-muted">Compras</dt>
                   <dd class="m-0 font-semibold">{{ c.purchaseCount }}</dd>
@@ -174,7 +169,7 @@ const SEGMENT: Record<CustomerSegment, { label: string; tone: Tone }> = {
                     type="button"
                     (click)="openForm(c)"
                   >
-                    Editar
+                    Editar cadastro
                   </button>
                   <button uiButton size="sm" type="button" (click)="sendCoupon(c)">
                     <ui-icon name="tag" [size]="15" /> Enviar cupom
@@ -205,8 +200,9 @@ export class CustomersPage {
   ];
   protected readonly segmentMap: Record<string, { label: string; tone: Tone }> = SEGMENT;
   protected readonly segment = signal('');
-  protected readonly search = signal('');
-  protected readonly selectedId = signal<string | null>(null);
+  /** Termo inicial vindo da busca global (?q=). */
+  readonly q = input<string>();
+  protected readonly search = linkedSignal(() => this.q() ?? '');
   protected readonly pageSize = 20;
   protected readonly page = linkedSignal({
     source: () => [this.segment(), this.search()],
@@ -215,6 +211,7 @@ export class CustomersPage {
 
   protected readonly columns: TableColumn[] = [
     { key: 'name', header: 'Cliente' },
+    { key: 'phone', header: 'Telefone' },
     { key: 'last', header: 'Última compra' },
     { key: 'total', header: 'Total gasto', align: 'right' },
     { key: 'segment', header: 'Segmento' },
@@ -229,6 +226,16 @@ export class CustomersPage {
       pageSize: this.pageSize,
     }),
     stream: ({ params }) => this.api.list(params),
+  });
+  /** Cliente aberto no painel: o primeiro da lista, até o usuário escolher outro. */
+  protected readonly selectedId = linkedSignal<string | undefined, string | null>({
+    source: () => this.list.value()?.items[0]?.id,
+    computation: (first, previous) => {
+      const items = this.list.value()?.items ?? [];
+      return previous && items.some((i) => i.id === previous.value)
+        ? previous.value
+        : (first ?? null);
+    },
   });
   protected readonly detail = rxResource({
     params: () => this.selectedId() ?? undefined,

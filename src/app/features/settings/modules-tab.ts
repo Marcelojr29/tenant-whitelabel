@@ -17,7 +17,7 @@ import { Toggle } from '@shared/ui/toggle';
   imports: [Card, Toggle, Button, StatusPill],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <ui-card title="Módulos do sistema">
+    <ui-card title="Módulos ativos">
       <p class="m-0 mb-4 text-sm text-muted">
         Ative ou desative áreas do sistema. Módulos fora do plano contratado ficam bloqueados.
       </p>

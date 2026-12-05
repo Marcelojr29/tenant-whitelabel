@@ -113,6 +113,10 @@ Módulos (`ModuleKey`): `catalog | inventory | pos | sales | customers | finance
 
 `GET /dashboard/summary?storeId=` → `DashboardSummary` (vendas/pedidos/ticket do dia com `deltaPct` vs. ontem, `lowStockCount`, `salesLast7Days`, `topProducts`, `recentSales`, `lowStock`).
 
+### Busca global — qualquer usuário autenticado
+
+`GET /search?q=` → `SearchResults` (`products`, `customers`, `sales`, cada lista com poucos itens). Alimenta a busca do topo.
+
 ### Produtos — `products:read|write`
 
 | Método e caminho                                       | Descrição                                                                             |
@@ -152,6 +156,10 @@ Módulos (`ModuleKey`): `catalog | inventory | pos | sales | customers | finance
 ```
 
 `initialStock` só vale na criação (entra na loja principal do tenant). Upload de imagens do produto **ainda não tem endpoint definido** (o campo `images` guarda URLs).
+
+Além do CRUD acima:
+`POST /products/images` (`multipart`, campo `file`) → `ProductImageUploadResponse` (`{ url }`) ·
+`POST /products/import` (`multipart`, campo `file`: planilha `.csv`/`.xlsx`) → `ProductImportResult` (`created`, `updated`, `errors[]` com `line` e `message`).
 
 ### Estoque — `inventory:read|write`
 
@@ -209,24 +217,36 @@ O servidor deve recalcular preços/estoque e rejeitar com `422 PAYMENT_MISMATCH`
 
 `GET /finance/entries?type=&status=&q=&from=&to=&storeId=&page=` (`type`: `payable | receivable`; `status`: `pending | paid | overdue`) ·
 `POST /finance/entries` (`FinancialEntryInput`; `recurrence: "monthly"` gera 12 parcelas) ·
-`PATCH /finance/entries/:id/settle` (`SettleEntryRequest`) · `GET /finance/summary` · `GET /finance/cashflow?weeks=4` → `CashflowPoint[]`.
+`PATCH /finance/entries/:id/settle` (`SettleEntryRequest`) · `GET /finance/summary` · `GET /finance/cashflow?weeks=4` → `CashflowPoint[]` ·
+`GET /finance/commissions?from=&to=&storeId=` → `CommissionRow[]` (vendedor, vendas, faturamento, `ratePct`, `commission`).
 `overdue` é derivado pelo servidor (`pending` com vencimento passado).
 
 ### Relatórios — `reports:read`
 
-`GET /reports/abc` → `AbcRow[]` · `GET /reports/sales-by-store` → `StoreSales[]` · `GET /reports/sellers` → `SellerPerformance[]`.
+`GET /reports/abc` → `AbcRow[]` · `GET /reports/sales-by-store` → `StoreSales[]` · `GET /reports/sellers` → `SellerPerformance[]` ·
+`GET /reports/sales-by-period` → `SalesByPeriodPoint[]` (um ponto por dia) · `GET /reports/margin` → `MarginRow[]` · `GET /reports/stock-turnover` → `StockTurnoverRow[]`.
+Todos aceitam `from`, `to` (`YYYY-MM-DD`) e `storeId`. "Exportar PDF" é feito no navegador (impressão); o CSV também é gerado no front.
 Todos recebem `from`, `to` (obrigatórios) e `storeId` (opcional). Classe ABC: acumulado ≤ 80% = A, ≤ 95% = B, resto = C.
 
 ### Configurações — `settings:read|write`
 
 `GET|PUT /settings/company` (`CompanySettings`) · `GET|PUT /settings/branding` (`BrandingSettings`, valida `primaryColor` `#RRGGBB`) ·
 `POST /settings/branding/logo` (`multipart`, campo `file`) → `{ url }` · `GET|PUT /settings/modules` (`PUT { enabled: ModuleKey[] }`; `422 MODULE_NOT_IN_PLAN`) ·
-`GET|POST /settings/users`, `PUT /settings/users/:id` (`UserInput`; `password` só é enviada ao criar/trocar).
+`GET|POST /settings/users`, `PUT /settings/users/:id` (`UserInput`; `password` só é enviada ao criar/trocar) ·
+`GET|POST /settings/stores`, `PUT /settings/stores/:id` (`StoreSetting` / `StoreInput` — filiais) ·
+`GET|PUT /settings/payment-methods` (`PUT { methods: PaymentMethodSetting[] }`) ·
+`GET|PUT /settings/taxes` (`TaxSettings`) ·
+`GET /settings/integrations` → `IntegrationSetting[]` (a chave de API volta sempre mascarada) · `PUT /settings/integrations/:key` (`IntegrationUpdate`; envie `apiKey` só ao trocá-la).
 
 ### Plataforma (super admin) — `platform:read|write`
 
 `GET /platform/tenants?q=&status=&plan=&page=` · `POST /platform/tenants` (`TenantCreateRequest`) · `PATCH /platform/tenants/:id` (`TenantUpdateRequest`) ·
-`GET /platform/stats` · `GET /platform/plans`. `status`: `active | trial | past_due | suspended`; `plan`: `start | pro | business`.
+`GET /platform/stats` · `GET /platform/plans` (`PlanSummary[]`, com `tenantsCount`). `status`: `active | trial | past_due | suspended`; `plan`: `start | pro | business`.
+
+`GET /platform/invoices?status=&page=` → `Page<Invoice>` (`status`: `paid | open | overdue`) ·
+`GET|PUT /platform/default-branding` (`DefaultBranding`, aplicada a tenants novos) ·
+`GET /platform/audit-logs?q=&page=` → `Page<AuditLog>` ·
+`GET /platform/tickets?status=&page=` → `Page<SupportTicket>` · `PATCH /platform/tickets/:id` (`TicketUpdateRequest`; `status`: `open | in_progress | resolved`).
 
 ## Como trocar o mock pela API real
 

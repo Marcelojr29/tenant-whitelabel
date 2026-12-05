@@ -36,3 +36,35 @@ export interface SellerPerformance {
   salesCount: number;
   revenue: Money;
 }
+
+/** Item de GET /reports/sales-by-period (um ponto por dia). */
+export interface SalesByPeriodPoint {
+  date: IsoDate;
+  revenue: Money;
+  salesCount: number;
+  averageTicket: Money;
+}
+
+/** Item de GET /reports/margin */
+export interface MarginRow {
+  productId: Id;
+  productName: string;
+  quantity: number;
+  revenue: Money;
+  cost: Money;
+  margin: Money;
+  /** Margem sobre a receita, em %. */
+  marginPct: number;
+}
+
+/** Item de GET /reports/stock-turnover */
+export interface StockTurnoverRow {
+  productId: Id;
+  productName: string;
+  soldUnits: number;
+  averageStock: number;
+  /** Giro no período: unidades vendidas ÷ estoque médio. */
+  turnover: number;
+  /** Cobertura: dias de estoque restantes no ritmo atual (null se não houve venda). */
+  coverageDays: number | null;
+}

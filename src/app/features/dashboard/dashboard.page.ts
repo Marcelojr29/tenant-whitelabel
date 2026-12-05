@@ -3,7 +3,6 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import type { ChartConfiguration } from 'chart.js';
 import { DashboardApi } from '@core/api/dashboard.api';
-import { AuthStore } from '@core/auth/auth.store';
 import { errorMessage } from '@core/http/api-error';
 import { ReferenceData } from '@core/tenant/reference-data.service';
 import {
@@ -17,13 +16,15 @@ import {
   weekdayShort,
 } from '@shared/format';
 import { Card } from '@shared/ui/card';
+import { DataTable, TableColumn, UiCell } from '@shared/ui/data-table';
+import { GlobalSearch } from '@shared/ui/global-search';
 import { UiChart, cssVar } from '@shared/ui/chart';
 import { EmptyState } from '@shared/ui/empty-state';
 import { UiInput } from '@shared/ui/field';
 import { KpiCard } from '@shared/ui/kpi-card';
 import { PageHeader } from '@shared/ui/page-header';
 import { ProgressBar } from '@shared/ui/progress-bar';
-import { StatusPill } from '@shared/ui/status-pill';
+import { StatusPill, Tone } from '@shared/ui/status-pill';
 
 @Component({
   selector: 'twl-dashboard-page',
@@ -38,16 +39,20 @@ import { StatusPill } from '@shared/ui/status-pill';
     UiInput,
     RouterLink,
     BrlPipe,
+    DataTable,
+    UiCell,
+    GlobalSearch,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-5' },
   template: `
-    <ui-page-header [title]="'Olá, ' + firstName() + ' 👋'" [eyebrow]="today">
-      <label class="sr-only" for="store-filter">Loja</label>
+    <ui-page-header title="Dashboard" eyebrow="Início">
+      <ui-global-search />
+      <label for="store-filter" class="sr-only">Loja</label>
       <select
         uiInput
         id="store-filter"
-        class="!w-auto"
+        class="w-auto"
         (change)="storeId.set($any($event.target).value)"
       >
         <option value="">Todas as lojas</option>
@@ -55,6 +60,10 @@ import { StatusPill } from '@shared/ui/status-pill';
           <option [value]="store.id">{{ store.name }}</option>
         }
       </select>
+      <span
+        class="inline-flex h-11 items-center rounded-[10px] border border-line-strong bg-surface px-3.5 text-sm font-medium"
+        >Hoje · {{ todayShort }}</span
+      >
     </ui-page-header>
 
     @if (summary.error()) {
@@ -83,7 +92,7 @@ import { StatusPill } from '@shared/ui/status-pill';
           [noteTone]="tone(s?.averageTicket?.deltaPct)"
         />
         <ui-kpi-card
-          label="Estoque baixo"
+          label="Estoque crítico"
           [value]="s ? int(s.lowStockCount) + ' itens' : '…'"
           [valueTone]="s && s.lowStockCount > 0 ? 'danger' : 'default'"
           note="Abaixo do mínimo"
@@ -130,35 +139,35 @@ import { StatusPill } from '@shared/ui/status-pill';
             >Ver todas</a
           >
           @if (s && s.recentSales.length) {
-            <ul class="m-0 mt-2 list-none p-0">
-              @for (sale of s.recentSales; track sale.id) {
-                <li
-                  class="flex items-center justify-between gap-3 border-t border-line-soft px-5 py-3 text-sm"
-                >
-                  <div class="min-w-0">
-                    <p class="m-0 truncate font-semibold">
-                      {{ sale.customerName ?? 'Consumidor final' }}
-                    </p>
-                    <p class="m-0 text-xs text-muted">
-                      {{ sale.number }} · {{ paymentLabel[sale.paymentMethod] }} ·
-                      {{ time(sale.createdAt) }}
-                    </p>
-                  </div>
-                  <div class="flex shrink-0 items-center gap-3">
-                    <ui-status-pill [tone]="saleStatus[sale.status].tone">{{
-                      saleStatus[sale.status].label
+            <ui-data-table [columns]="saleColumns" [rows]="s.recentSales" [trackBy]="trackSale">
+              <ng-template uiCell let-row let-col="column">
+                @switch (col.key) {
+                  @case ('number') {
+                    <span class="font-semibold">{{ row.number }}</span>
+                  }
+                  @case ('customer') {
+                    {{ row.customerName ?? 'Consumidor final' }}
+                  }
+                  @case ('payment') {
+                    {{ paymentLabel[row.paymentMethod] }}
+                  }
+                  @case ('total') {
+                    <span class="font-semibold">{{ row.total | brl }}</span>
+                  }
+                  @case ('status') {
+                    <ui-status-pill [tone]="saleStatus[row.status].tone">{{
+                      saleStatus[row.status].label
                     }}</ui-status-pill>
-                    <span class="w-24 text-right font-semibold">{{ sale.total | brl }}</span>
-                  </div>
-                </li>
-              }
-            </ul>
+                  }
+                }
+              </ng-template>
+            </ui-data-table>
           } @else if (s) {
             <ui-empty-state title="Nenhuma venda ainda" icon="sales" />
           }
         </ui-card>
 
-        <ui-card title="Estoque baixo">
+        <ui-card title="Estoque crítico">
           @if (s && s.lowStock.length) {
             <ul class="m-0 flex list-none flex-col gap-3 p-0">
               @for (item of s.lowStock; track item.variantId) {
@@ -184,7 +193,6 @@ import { StatusPill } from '@shared/ui/status-pill';
 export class DashboardPage {
   private readonly api = inject(DashboardApi);
   protected readonly stores = inject(ReferenceData).stores;
-  private readonly user = inject(AuthStore).user;
 
   protected readonly storeId = signal('');
   protected readonly summary = rxResource({
@@ -197,14 +205,22 @@ export class DashboardPage {
     day: 'numeric',
     month: 'long',
   }).format(new Date());
-  protected readonly firstName = computed(() => this.user()?.name.split(' ')[0] ?? '');
+  protected readonly todayShort = new Intl.DateTimeFormat('pt-BR').format(new Date());
+  protected readonly saleColumns: TableColumn[] = [
+    { key: 'number', header: 'Pedido' },
+    { key: 'customer', header: 'Cliente' },
+    { key: 'payment', header: 'Pagamento' },
+    { key: 'total', header: 'Total', align: 'right' },
+    { key: 'status', header: 'Status' },
+  ];
+  protected readonly trackSale = (sale: { id: string }) => sale.id;
   protected readonly errorText = computed(() => errorMessage(this.summary.error()));
 
   protected readonly brl = brl;
   protected readonly int = int;
   protected readonly time = formatTime;
-  protected readonly paymentLabel = PAYMENT_LABEL;
-  protected readonly saleStatus = SALE_STATUS;
+  protected readonly paymentLabel: Record<string, string> = PAYMENT_LABEL;
+  protected readonly saleStatus: Record<string, { label: string; tone: Tone }> = SALE_STATUS;
 
   protected delta(value: number | null): string | null {
     return formatDelta(value);

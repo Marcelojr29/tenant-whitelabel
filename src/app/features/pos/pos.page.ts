@@ -22,21 +22,29 @@ import { EmptyState } from '@shared/ui/empty-state';
 import { UiInput } from '@shared/ui/field';
 import { Icon, IconName } from '@shared/ui/icon';
 import { CashMovementData, CashMovementDialog, CloseRegisterDialog } from './pos-dialogs';
+import { Router } from '@angular/router';
+import { AuthStore } from '@core/auth/auth.store';
 import { PosStore } from './pos.store';
 
-const METHODS: { value: PaymentMethod; label: string; icon: IconName }[] = [
-  { value: 'cash', label: 'Dinheiro', icon: 'banknote' },
-  { value: 'pix', label: 'Pix', icon: 'pix' },
-  { value: 'credit_card', label: 'Crédito', icon: 'card' },
-  { value: 'debit_card', label: 'Débito', icon: 'card' },
+const PAYMENT_KEYS: Record<string, PaymentMethod> = {
+  F5: 'cash',
+  F6: 'pix',
+  F7: 'credit_card',
+  F8: 'debit_card',
+};
+
+const METHODS: { value: PaymentMethod; label: string; icon: IconName; key: string }[] = [
+  { value: 'cash', label: 'Dinheiro', icon: 'banknote', key: 'F5' },
+  { value: 'pix', label: 'Pix', icon: 'pix', key: 'F6' },
+  { value: 'credit_card', label: 'Crédito', icon: 'card', key: 'F7' },
+  { value: 'debit_card', label: 'Débito', icon: 'card', key: 'F8' },
 ];
 
 @Component({
   selector: 'twl-pos-page',
   imports: [Card, Button, Icon, UiInput, EmptyState, BrlPipe],
-  providers: [PosStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(window:keydown)': 'onKey($event)', class: 'block h-full overflow-y-auto' },
+  host: { '(window:keydown)': 'onKey($event)', class: 'flex h-full flex-col overflow-y-auto' },
   template: `
     @if (pos.sessionLoading()) {
       <div class="p-6"><div class="h-40 animate-pulse rounded-xl bg-track"></div></div>
@@ -79,7 +87,7 @@ const METHODS: { value: PaymentMethod; label: string; icon: IconName }[] = [
         </ui-card>
       </div>
     } @else {
-      <div class="grid gap-4 p-4 lg:h-full lg:grid-cols-[1fr_400px]">
+      <div class="grid flex-1 gap-4 p-4 lg:min-h-0 lg:grid-cols-[1fr_400px]">
         <!-- Coluna esquerda: busca + carrinho -->
         <section class="flex min-h-0 flex-col gap-3" aria-label="Venda">
           <div class="relative">
@@ -146,11 +154,19 @@ const METHODS: { value: PaymentMethod; label: string; icon: IconName }[] = [
                 text="Leia o código de barras ou busque um produto para começar."
               />
             } @else {
+              <div
+                class="grid grid-cols-[28px_1fr_112px_88px_96px_36px] items-center gap-3 border-b border-line bg-canvas px-5 py-2.5 text-xs font-semibold text-muted"
+              >
+                <span>#</span><span>Produto</span><span class="text-center">Qtd</span>
+                <span class="text-right">Unitário</span><span class="text-right">Total</span>
+                <span></span>
+              </div>
               <ul class="m-0 list-none p-0">
-                @for (line of pos.cart(); track line.variantId) {
+                @for (line of pos.cart(); track line.variantId; let n = $index) {
                   <li
-                    class="grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 border-b border-line-soft px-5 py-3.5 last:border-b-0"
+                    class="grid grid-cols-[28px_1fr_112px_88px_96px_36px] items-center gap-3 border-b border-line-soft px-5 py-3 last:border-b-0"
                   >
+                    <span class="text-sm text-muted">{{ n + 1 }}</span>
                     <div class="min-w-0">
                       <p class="m-0 truncate text-sm font-semibold">
                         {{ line.name }}
@@ -158,34 +174,33 @@ const METHODS: { value: PaymentMethod; label: string; icon: IconName }[] = [
                           <span class="font-normal text-muted"> · {{ line.variantLabel }}</span>
                         }
                       </p>
-                      <p class="m-0 text-xs text-muted">
-                        {{ line.sku }} · {{ line.unitPrice | brl }}
-                      </p>
+                      <p class="m-0 text-xs text-muted">{{ line.sku }}</p>
                     </div>
                     <div
-                      class="flex items-center gap-1"
+                      class="flex items-center justify-center gap-1"
                       role="group"
                       [attr.aria-label]="'Quantidade de ' + line.name"
                     >
                       <button
                         type="button"
-                        class="flex h-8 w-8 items-center justify-center rounded-lg border border-line-strong hover:bg-canvas"
+                        class="flex h-7 w-7 items-center justify-center rounded-lg border border-line-strong hover:bg-canvas"
                         aria-label="Diminuir"
                         (click)="pos.setQuantity(line.variantId, line.quantity - 1)"
                       >
                         <ui-icon name="minus" [size]="14" />
                       </button>
-                      <span class="w-9 text-center text-sm font-semibold">{{ line.quantity }}</span>
+                      <span class="w-7 text-center text-sm font-semibold">{{ line.quantity }}</span>
                       <button
                         type="button"
-                        class="flex h-8 w-8 items-center justify-center rounded-lg border border-line-strong hover:bg-canvas"
+                        class="flex h-7 w-7 items-center justify-center rounded-lg border border-line-strong hover:bg-canvas"
                         aria-label="Aumentar"
                         (click)="pos.setQuantity(line.variantId, line.quantity + 1)"
                       >
                         <ui-icon name="plus" [size]="14" />
                       </button>
                     </div>
-                    <span class="w-24 text-right text-sm font-bold">{{
+                    <span class="text-right text-sm text-ink-2">{{ line.unitPrice | brl }}</span>
+                    <span class="text-right text-sm font-bold">{{
                       line.quantity * line.unitPrice - line.discount | brl
                     }}</span>
                     <button
@@ -234,7 +249,7 @@ const METHODS: { value: PaymentMethod; label: string; icon: IconName }[] = [
                   <dd class="m-0">{{ pos.subtotal() | brl }}</dd>
                 </div>
                 <div class="flex items-center justify-between gap-3">
-                  <dt class="text-muted"><label for="pos-discount">Desconto (R$)</label></dt>
+                  <dt class="text-muted"><label for="pos-discount">Desconto (F4)</label></dt>
                   <dd class="m-0">
                     <input
                       uiInput
@@ -257,7 +272,7 @@ const METHODS: { value: PaymentMethod; label: string; icon: IconName }[] = [
               </dl>
             </ui-card>
 
-            <ui-card title="Cliente (opcional)">
+            <ui-card title="Cliente (F3)">
               @if (pos.customer(); as c) {
                 <div class="flex items-center justify-between gap-2 text-sm">
                   <span class="truncate font-medium">{{ c.name }}</span>
@@ -273,6 +288,7 @@ const METHODS: { value: PaymentMethod; label: string; icon: IconName }[] = [
                 <div class="relative">
                   <input
                     uiInput
+                    id="pos-customer"
                     type="search"
                     placeholder="Buscar cliente por nome ou CPF"
                     aria-label="Buscar cliente"
@@ -324,6 +340,7 @@ const METHODS: { value: PaymentMethod; label: string; icon: IconName }[] = [
                     (click)="method.set(m.value)"
                   >
                     <ui-icon [name]="m.icon" [size]="18" /> {{ m.label }}
+                    <kbd class="text-[11px] font-normal opacity-60">{{ m.key }}</kbd>
                   </button>
                 }
               </div>
@@ -422,32 +439,33 @@ const METHODS: { value: PaymentMethod; label: string; icon: IconName }[] = [
               Esperado em dinheiro:
               <strong class="text-ink-2">{{ session()!.expectedAmount | brl }}</strong>
             </p>
-            <div class="mt-3 flex flex-wrap gap-2">
-              <button
-                uiButton
-                variant="secondary"
-                size="sm"
-                type="button"
-                (click)="movement('withdrawal')"
-              >
-                Sangria
-              </button>
-              <button
-                uiButton
-                variant="secondary"
-                size="sm"
-                type="button"
-                (click)="movement('supply')"
-              >
-                Suprimento
-              </button>
-              <button uiButton variant="ghost" size="sm" type="button" (click)="closeRegister()">
-                Fechar caixa
-              </button>
-            </div>
           </ui-card>
         </aside>
       </div>
+      <footer
+        class="sticky bottom-0 z-10 flex shrink-0 flex-wrap items-center gap-1.5 border-t border-line bg-surface px-4 py-2.5 text-[13px]"
+        aria-label="Atalhos do caixa"
+      >
+        <button type="button" [class]="shortcut" (click)="focusSearch()">
+          <kbd [class]="key">F2</kbd> Buscar
+        </button>
+        <button type="button" [class]="shortcut" (click)="focusById('pos-customer')">
+          <kbd [class]="key">F3</kbd> Cliente
+        </button>
+        <button type="button" [class]="shortcut" (click)="focusById('pos-discount')">
+          <kbd [class]="key">F4</kbd> Desconto
+        </button>
+        <span class="mx-1 h-5 w-px bg-line" aria-hidden="true"></span>
+        <button type="button" [class]="shortcut" (click)="movement('withdrawal')">Sangria</button>
+        <button type="button" [class]="shortcut" (click)="movement('supply')">Suprimento</button>
+        <button type="button" [class]="shortcut" (click)="exchange()">Troca / Devolução</button>
+        <button type="button" [class]="shortcut + ' !text-danger-fg'" (click)="cancelSale()">
+          Cancelar venda
+        </button>
+        <button type="button" [class]="shortcut + ' ml-auto'" (click)="closeRegister()">
+          Fechar caixa
+        </button>
+      </footer>
     }
   `,
 })
@@ -457,10 +475,16 @@ export class PosPage {
   private readonly customersApi = inject(CustomersApi);
   private readonly dialog = inject(DialogService);
   private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthStore);
 
   private readonly searchInput = viewChild<ElementRef<HTMLInputElement>>('search');
   protected readonly session = this.pos.session;
   protected readonly methods = METHODS;
+  protected readonly shortcut =
+    'inline-flex h-9 items-center gap-1.5 rounded-lg border border-line px-3 font-medium text-ink-2 hover:bg-canvas';
+  protected readonly key =
+    'rounded border border-line-strong bg-canvas px-1 py-px text-[11px] font-semibold text-muted';
   protected readonly paymentLabel = PAYMENT_LABEL;
   protected readonly time = formatTime;
   protected readonly brl = brl;
@@ -591,6 +615,15 @@ export class PosPage {
     if (event.key === 'F2') {
       event.preventDefault();
       this.focusSearch();
+    } else if (event.key === 'F3') {
+      event.preventDefault();
+      this.focusById('pos-customer');
+    } else if (event.key === 'F4') {
+      event.preventDefault();
+      this.focusById('pos-discount');
+    } else if (event.key in PAYMENT_KEYS) {
+      event.preventDefault();
+      this.method.set(PAYMENT_KEYS[event.key]);
     } else if (event.key === 'F9') {
       event.preventDefault();
       void this.pos.checkout();
@@ -609,7 +642,36 @@ export class PosPage {
     }
   }
 
-  private focusSearch() {
+  protected focusSearch() {
     this.searchInput()?.nativeElement.focus();
+  }
+
+  protected focusById(id: string) {
+    document.getElementById(id)?.focus();
+  }
+
+  protected exchange() {
+    if (!this.auth.can('sales:read')) {
+      this.toast.error('Seu perfil não tem acesso ao histórico de vendas.');
+      return;
+    }
+    void this.router.navigateByUrl('/vendas');
+  }
+
+  protected async cancelSale() {
+    if (this.pos.cart().length === 0 && this.pos.payments().length === 0) {
+      this.toast.error('Não há venda em andamento.');
+      return;
+    }
+    const ok = await this.dialog.confirm({
+      title: 'Cancelar venda',
+      message: 'Os itens, pagamentos e o desconto desta venda serão descartados.',
+      confirmLabel: 'Cancelar venda',
+      danger: true,
+    });
+    if (ok) {
+      this.pos.clearSale();
+      this.focusSearch();
+    }
   }
 }

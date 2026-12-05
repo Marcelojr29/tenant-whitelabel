@@ -36,6 +36,28 @@ export const routes: Routes = [
         path: 'tenants',
         loadComponent: () => import('@features/platform/tenants.page').then((m) => m.TenantsPage),
       },
+      {
+        path: 'planos',
+        loadComponent: () => import('@features/platform/plans.page').then((m) => m.PlansPage),
+      },
+      {
+        path: 'faturamento',
+        loadComponent: () => import('@features/platform/invoices.page').then((m) => m.InvoicesPage),
+      },
+      {
+        path: 'marca-padrao',
+        loadComponent: () =>
+          import('@features/platform/default-branding.page').then((m) => m.DefaultBrandingPage),
+      },
+      {
+        path: 'auditoria',
+        loadComponent: () =>
+          import('@features/platform/audit-logs.page').then((m) => m.AuditLogsPage),
+      },
+      {
+        path: 'suporte',
+        loadComponent: () => import('@features/platform/support.page').then((m) => m.SupportPage),
+      },
       { path: '', pathMatch: 'full', redirectTo: 'tenants' },
     ],
   },

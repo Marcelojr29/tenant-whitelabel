@@ -18,6 +18,14 @@ import type {
   TenantSummary,
   UserAccount,
   CompanySettings,
+  AuditLog,
+  DefaultBranding,
+  IntegrationSetting,
+  Invoice,
+  PaymentMethodSetting,
+  StoreSetting,
+  SupportTicket,
+  TaxSettings,
 } from '@core/models';
 
 /* ------------------------------------------------------------------ *
@@ -685,7 +693,7 @@ export const users: MockUser[] = [
   },
 ];
 
-export const PLANS: PlanSummary[] = [
+export const PLANS: Omit<PlanSummary, 'tenantsCount'>[] = [
   {
     key: 'start',
     name: 'Start',
@@ -837,3 +845,160 @@ export const company: CompanySettings = {
     state: 'AM',
   },
 };
+
+/* ------------------- Configurações avançadas e plataforma ------------------- */
+
+export const storeSettings: StoreSetting[] = STORES.map((store, i) => ({
+  ...store,
+  phone: `(92) 3000-00${i + 1}0`,
+  address: {
+    zipCode: '69000-000',
+    street: ['Av. Eduardo Ribeiro', 'Av. Djalma Batista', 'Av. Torquato Tapajós'][i],
+    number: String(100 * (i + 1)),
+    complement: null,
+    district: ['Centro', 'Chapada', 'Flores'][i],
+    city: 'Manaus',
+    state: 'AM',
+  },
+}));
+
+export const paymentMethodSettings: PaymentMethodSetting[] = [
+  { method: 'cash', enabled: true, maxInstallments: 1, feePct: 0 },
+  { method: 'pix', enabled: true, maxInstallments: 1, feePct: 0.99 },
+  { method: 'credit_card', enabled: true, maxInstallments: 6, feePct: 3.49 },
+  { method: 'debit_card', enabled: true, maxInstallments: 1, feePct: 1.89 },
+  { method: 'boleto', enabled: false, maxInstallments: 1, feePct: 2.5 },
+  { method: 'store_credit', enabled: true, maxInstallments: 1, feePct: 0 },
+];
+
+export const taxSettings: TaxSettings = {
+  regime: 'simples',
+  defaultNcm: '6109.10.00',
+  defaultCfop: '5102',
+  icmsPct: 18,
+  pisPct: 0.65,
+  cofinsPct: 3,
+  issPct: 2,
+  emitFiscalByDefault: false,
+};
+
+export const integrations: (IntegrationSetting & { apiKey: string | null })[] = [
+  {
+    key: 'fiscal',
+    name: 'Emissor fiscal',
+    description: 'Emissão de NF-e e NFC-e pelo provedor escolhido.',
+    enabled: false,
+    apiKey: null,
+    apiKeyMasked: null,
+  },
+  {
+    key: 'payments',
+    name: 'Maquininha / gateway',
+    description: 'Conciliação automática de cartão e Pix.',
+    enabled: true,
+    apiKey: 'live-key-a91f',
+    apiKeyMasked: '••••a91f',
+  },
+  {
+    key: 'whatsapp',
+    name: 'WhatsApp',
+    description: 'Envio de cupons e avisos de pedido aos clientes.',
+    enabled: false,
+    apiKey: null,
+    apiKeyMasked: null,
+  },
+  {
+    key: 'ecommerce',
+    name: 'E-commerce',
+    description: 'Sincroniza catálogo e estoque com a loja virtual.',
+    enabled: false,
+    apiKey: null,
+    apiKeyMasked: null,
+  },
+  {
+    key: 'accounting',
+    name: 'Contabilidade',
+    description: 'Exporta lançamentos e notas para o escritório contábil.',
+    enabled: true,
+    apiKey: 'acc-77c2',
+    apiKeyMasked: '••••77c2',
+  },
+];
+
+export const defaultBranding: DefaultBranding = {
+  primaryColor: '#1D4ED8',
+  loginTitle: 'Sua loja inteira em um só lugar.',
+  loginSubtitle:
+    'Vendas, estoque, clientes e financeiro conectados, com a identidade da sua marca em cada tela.',
+  loginHighlights: ['Frente de caixa', 'Controle de estoque', 'Relatórios em tempo real'],
+};
+
+export const invoices: Invoice[] = [];
+export const auditLogs: AuditLog[] = [];
+export const tickets: SupportTicket[] = [];
+
+/** Preenche faturas, logs e chamados a partir dos tenants (roda uma vez ao carregar o módulo). */
+(function seedPlatform() {
+  const ACTIONS = [
+    ['Marina Costa', 'user.login', 'gerente@modaaurora.com.br'],
+    ['Admin Plataforma', 'tenant.created', 'Pet Mania'],
+    ['Admin Plataforma', 'plan.changed', 'Casa & Cia → Start'],
+    ['Ana Ribeiro', 'sale.canceled', 'Pedido #10476'],
+    ['Admin Plataforma', 'tenant.suspended', 'Papelaria Central'],
+    ['Bruno Lima', 'stock.adjusted', 'Tênis Corrida Pro 42'],
+    ['Marina Costa', 'branding.updated', 'Moda Aurora'],
+    ['Admin Plataforma', 'user.login', 'admin@plataforma.com'],
+    ['Camila Prado', 'user.created', 'caixa2@bompreco.com.br'],
+    ['Admin Plataforma', 'invoice.issued', 'Faturas de dezembro'],
+  ];
+  for (let i = 0; i < 24; i++) {
+    const [actor, action, target] = ACTIONS[i % ACTIONS.length];
+    auditLogs.push({
+      id: `lg_${i + 1}`,
+      at: isoDaysAgo(Math.floor(i / 4), 8 + (i % 10), (i * 7) % 60),
+      actor,
+      action,
+      target,
+      ip: `187.45.${10 + (i % 20)}.${20 + i}`,
+    });
+  }
+  const subjects = [
+    ['Não consigo emitir NFC-e', 'high'],
+    ['Como cadastrar nova filial?', 'low'],
+    ['Maquininha não concilia no financeiro', 'normal'],
+    ['Importação de planilha falhou', 'normal'],
+    ['Trocar cor da marca não atualiza o login', 'low'],
+    ['Usuário bloqueado após troca de senha', 'high'],
+  ] as const;
+  subjects.forEach(([subject, priority], i) => {
+    tickets.push({
+      id: `tk_${i + 1}`,
+      subject,
+      companyName: platformTenants[i % platformTenants.length].companyName,
+      priority,
+      status: i % 3 === 0 ? 'open' : i % 3 === 1 ? 'in_progress' : 'resolved',
+      createdAt: isoDaysAgo(i, 10, 15),
+    });
+  });
+  platformTenants.forEach((t, i) => {
+    const price = PLANS.find((p) => p.key === t.plan)?.priceMonthly ?? 0;
+    for (let m = 0; m < 3; m++) {
+      const overdue = t.status === 'past_due' && m === 0;
+      invoices.push({
+        id: `in_${i + 1}_${m + 1}`,
+        tenantId: t.id,
+        companyName: t.companyName,
+        reference: monthRef(m),
+        amount: price,
+        dueDate: dateOffset(10 - m * 30),
+        status: overdue ? 'overdue' : m === 0 && t.status !== 'trial' ? 'open' : 'paid',
+      });
+    }
+  });
+})();
+
+function monthRef(monthsAgo: number): string {
+  const d = new Date();
+  d.setMonth(d.getMonth() - monthsAgo);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}

@@ -1,7 +1,14 @@
 import { Injectable, inject } from '@angular/core';
 import type {
+  AuditLog,
+  DefaultBranding,
   Id,
+  Invoice,
+  InvoiceListQuery,
   Page,
+  SupportTicket,
+  TicketListQuery,
+  TicketUpdateRequest,
   PlanSummary,
   PlatformStats,
   TenantCreateRequest,
@@ -39,5 +46,35 @@ export class PlatformApi {
   /** GET /platform/plans */
   plans() {
     return this.api.get<PlanSummary[]>('/platform/plans');
+  }
+
+  /** GET /platform/invoices */
+  invoices(query: InvoiceListQuery = {}) {
+    return this.api.get<Page<Invoice>>('/platform/invoices', query);
+  }
+
+  /** GET /platform/default-branding */
+  defaultBranding() {
+    return this.api.get<DefaultBranding>('/platform/default-branding');
+  }
+
+  /** PUT /platform/default-branding */
+  updateDefaultBranding(body: DefaultBranding) {
+    return this.api.put<DefaultBranding>('/platform/default-branding', body);
+  }
+
+  /** GET /platform/audit-logs */
+  auditLogs(query: { q?: string; page?: number; pageSize?: number } = {}) {
+    return this.api.get<Page<AuditLog>>('/platform/audit-logs', query);
+  }
+
+  /** GET /platform/tickets */
+  tickets(query: TicketListQuery = {}) {
+    return this.api.get<Page<SupportTicket>>('/platform/tickets', query);
+  }
+
+  /** PATCH /platform/tickets/:id */
+  updateTicket(id: Id, body: TicketUpdateRequest) {
+    return this.api.patch<SupportTicket>(`/platform/tickets/${id}`, body);
   }
 }

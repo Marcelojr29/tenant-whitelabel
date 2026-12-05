@@ -1,4 +1,6 @@
 import type { Address, Id } from './common';
+import type { PaymentMethod } from './sales';
+import type { Store } from './tenant';
 import type { UserRole } from './auth';
 import type { ModuleKey } from './tenant';
 
@@ -61,4 +63,62 @@ export interface UserInput {
   storeIds: Id[];
   /** Obrigatória na criação; opcional na edição. */
   password?: string;
+}
+
+/** Item de GET /settings/stores — filial com dados de contato. */
+export interface StoreSetting extends Store {
+  phone: string | null;
+  address: Address | null;
+}
+
+/** POST /settings/stores e PUT /settings/stores/:id */
+export interface StoreInput {
+  name: string;
+  code: string;
+  active: boolean;
+  phone: string | null;
+  address: Address | null;
+}
+
+/** Item de GET/PUT /settings/payment-methods */
+export interface PaymentMethodSetting {
+  method: PaymentMethod;
+  enabled: boolean;
+  /** Máximo de parcelas (só crédito); 1 nos demais. */
+  maxInstallments: number;
+  /** Taxa cobrada pelo adquirente/banco, em %. */
+  feePct: number;
+}
+
+export type TaxRegime = 'simples' | 'presumido' | 'real';
+
+/** GET/PUT /settings/taxes */
+export interface TaxSettings {
+  regime: TaxRegime;
+  defaultNcm: string;
+  defaultCfop: string;
+  icmsPct: number;
+  pisPct: number;
+  cofinsPct: number;
+  issPct: number;
+  /** Se o PDV emite NFC-e automaticamente a cada venda. */
+  emitFiscalByDefault: boolean;
+}
+
+export type IntegrationKey = 'fiscal' | 'payments' | 'whatsapp' | 'ecommerce' | 'accounting';
+
+/** Item de GET /settings/integrations */
+export interface IntegrationSetting {
+  key: IntegrationKey;
+  name: string;
+  description: string;
+  enabled: boolean;
+  /** Chave de API mascarada (ex.: '••••a91f'); null se nunca configurada. */
+  apiKeyMasked: string | null;
+}
+
+/** PUT /settings/integrations/:key — enviar apiKey só quando for trocá-la. */
+export interface IntegrationUpdate {
+  enabled: boolean;
+  apiKey?: string;
 }

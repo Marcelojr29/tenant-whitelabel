@@ -18,3 +18,10 @@ export interface DashboardSummary {
   recentSales: SaleListItem[];
   lowStock: { variantId: Id; name: string; sku: string; quantity: number; minStock: number }[];
 }
+
+/** GET /search?q= — busca global do cabeçalho (até 5 itens por grupo). */
+export interface SearchResults {
+  products: { id: Id; name: string; sku: string }[];
+  sales: { id: Id; number: string; customerName: string | null }[];
+  customers: { id: Id; name: string }[];
+}

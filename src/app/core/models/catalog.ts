@@ -109,3 +109,25 @@ export interface ProductStatusCounts {
 export interface ProductStatusRequest {
   active: boolean;
 }
+
+/** Resposta de POST /products/images (multipart/form-data, campo 'file'). */
+export interface ProductImageUploadResponse {
+  url: string;
+}
+
+/** Erro de uma linha na importação de planilha. */
+export interface ProductImportLineError {
+  /** Número da linha no arquivo (cabeçalho = 1). */
+  line: number;
+  message: string;
+}
+
+/**
+ * Resposta de POST /products/import (multipart/form-data, campo 'file', CSV UTF-8 separado por vírgula ou ponto e vírgula).
+ * Colunas: nome, sku, categoria, custo, preco, estoque, codigo_barras, tamanho, cor.
+ */
+export interface ProductImportResult {
+  imported: number;
+  skipped: number;
+  errors: ProductImportLineError[];
+}

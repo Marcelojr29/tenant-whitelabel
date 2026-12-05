@@ -123,12 +123,12 @@ function toModel(p: Product): ProductModel {
 
     <form
       id="product-form"
-      class="grid gap-4 lg:grid-cols-[1.6fr_1fr]"
+      class="grid gap-4 lg:grid-cols-[1.7fr_1fr]"
       novalidate
       (submit)="onSubmit($event)"
     >
-      <div class="flex flex-col gap-4">
-        <ui-card title="Informações gerais">
+      <div class="flex min-w-0 flex-col gap-4">
+        <ui-card title="Informações básicas">
           <div class="grid gap-4 sm:grid-cols-2">
             <ui-field
               class="sm:col-span-2"
@@ -137,6 +137,14 @@ function toModel(p: Product): ProductModel {
               [error]="err(f.name)"
             >
               <input uiInput id="name" [formField]="f.name" />
+            </ui-field>
+            <ui-field class="sm:col-span-2" label="Descrição" forId="description" [optional]="true">
+              <textarea
+                id="description"
+                rows="2"
+                class="w-full rounded-[10px] border border-field px-3.5 py-2.5 text-sm"
+                [formField]="f.description"
+              ></textarea>
             </ui-field>
             <ui-field label="Categoria" forId="category" [error]="err(f.categoryId)">
               <select uiInput id="category" [formField]="f.categoryId">
@@ -154,114 +162,157 @@ function toModel(p: Product): ProductModel {
                 }
               </select>
             </ui-field>
-            <ui-field class="sm:col-span-2" label="Descrição" forId="description" [optional]="true">
-              <textarea
-                id="description"
-                rows="3"
-                class="w-full rounded-[10px] border border-field px-3.5 py-2.5 text-sm"
-                [formField]="f.description"
-              ></textarea>
-            </ui-field>
           </div>
         </ui-card>
 
-        <ui-card title="Variações e estoque inicial">
-          <div class="flex flex-col gap-3">
-            @for (v of f.variants; track $index; let i = $index) {
-              <fieldset class="grid gap-3 rounded-[10px] border border-line p-3.5 sm:grid-cols-6">
-                <legend class="px-1 text-xs font-semibold text-muted">Variação {{ i + 1 }}</legend>
-                <ui-field
-                  class="sm:col-span-3"
-                  label="SKU"
-                  [forId]="'sku' + i"
-                  [error]="err(v.sku)"
-                >
-                  <input uiInput [id]="'sku' + i" [formField]="v.sku" />
-                </ui-field>
-                <ui-field
-                  class="sm:col-span-3"
-                  label="Código de barras"
-                  [forId]="'bc' + i"
-                  [optional]="true"
-                >
-                  <input uiInput [id]="'bc' + i" inputmode="numeric" [formField]="v.barcode" />
-                </ui-field>
-                <ui-field
-                  class="sm:col-span-2"
-                  label="Tamanho"
-                  [forId]="'sz' + i"
-                  [optional]="true"
-                >
-                  <input uiInput [id]="'sz' + i" [formField]="v.size" />
-                </ui-field>
-                <ui-field class="sm:col-span-2" label="Cor" [forId]="'cl' + i" [optional]="true">
-                  <input uiInput [id]="'cl' + i" [formField]="v.color" />
-                </ui-field>
-                <ui-field
-                  class="sm:col-span-2"
-                  label="Preço próprio (R$)"
-                  [forId]="'pr' + i"
-                  hint="Vazio usa o preço do produto"
-                  [optional]="true"
-                >
-                  <input uiInput [id]="'pr' + i" type="number" step="0.01" [formField]="v.price" />
-                </ui-field>
-                @if (!isEdit()) {
-                  <ui-field class="sm:col-span-2" label="Estoque inicial" [forId]="'st' + i">
-                    <input uiInput [id]="'st' + i" type="number" [formField]="v.initialStock" />
-                  </ui-field>
-                }
-                @if (model().variants.length > 1) {
-                  <div class="flex items-end sm:col-span-2">
-                    <button
-                      type="button"
-                      class="inline-flex h-11 items-center gap-1.5 rounded-[10px] px-3 text-sm font-medium text-danger-fg hover:bg-danger-bg"
-                      (click)="removeVariant(i)"
-                    >
-                      <ui-icon name="trash" [size]="16" /> Remover
-                    </button>
-                  </div>
-                }
-              </fieldset>
-            }
-            <button
-              uiButton
-              type="button"
-              variant="secondary"
-              size="sm"
-              class="self-start"
-              (click)="addVariant()"
-            >
-              <ui-icon name="plus" [size]="16" /> Adicionar variação
-            </button>
-          </div>
-        </ui-card>
-      </div>
-
-      <div class="flex flex-col gap-4">
-        <ui-card title="Preço">
-          <div class="flex flex-col gap-4">
-            <ui-field label="Preço de custo (R$)" forId="cost" [error]="err(f.costPrice)">
+        <ui-card title="Preços">
+          <div class="grid gap-4 sm:grid-cols-3">
+            <ui-field label="Custo (R$)" forId="cost" [error]="err(f.costPrice)">
               <input uiInput id="cost" type="number" step="0.01" [formField]="f.costPrice" />
             </ui-field>
             <ui-field label="Preço de venda (R$)" forId="price" [error]="err(f.salePrice)">
               <input uiInput id="price" type="number" step="0.01" [formField]="f.salePrice" />
             </ui-field>
-            <p class="m-0 rounded-lg bg-primary-soft px-3 py-2 text-[13px] text-primary">
-              Margem: <strong>{{ margin() }}</strong>
-            </p>
+            <div class="flex flex-col gap-1.5">
+              <span class="text-sm font-medium">Margem</span>
+              <div
+                class="flex h-11 items-center rounded-[10px] bg-primary-soft px-3.5 text-sm font-semibold text-primary"
+              >
+                {{ margin() }}
+              </div>
+            </div>
           </div>
         </ui-card>
 
-        <ui-card title="Estoque e unidade">
+        <ui-card title="Variações">
+          <button
+            cardActions
+            uiButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            (click)="addVariant()"
+          >
+            <ui-icon name="plus" [size]="16" /> Adicionar variação
+          </button>
+          <div class="overflow-x-auto">
+            <div class="flex min-w-[720px] flex-col gap-2">
+              <div
+                class="grid grid-cols-[72px_110px_minmax(0,1.2fr)_minmax(0,1.2fr)_100px_92px_36px] gap-2 border-b border-line px-0.5 pb-2 text-xs font-semibold text-muted"
+              >
+                <span>Tamanho</span><span>Cor</span><span>SKU</span><span>Código de barras</span>
+                <span>Preço próprio</span><span>Estoque</span><span></span>
+              </div>
+              @for (v of f.variants; track $index; let i = $index) {
+                <div
+                  class="grid grid-cols-[72px_110px_minmax(0,1.2fr)_minmax(0,1.2fr)_100px_92px_36px] items-start gap-2"
+                >
+                  <input uiInput [attr.aria-label]="'Tamanho ' + (i + 1)" [formField]="v.size" />
+                  <input uiInput [attr.aria-label]="'Cor ' + (i + 1)" [formField]="v.color" />
+                  <div>
+                    <input uiInput [attr.aria-label]="'SKU ' + (i + 1)" [formField]="v.sku" />
+                    @if (err(v.sku)) {
+                      <p class="m-0 mt-1 text-xs text-danger-fg">{{ err(v.sku) }}</p>
+                    }
+                  </div>
+                  <input
+                    uiInput
+                    inputmode="numeric"
+                    [attr.aria-label]="'Código de barras ' + (i + 1)"
+                    [formField]="v.barcode"
+                  />
+                  <input
+                    uiInput
+                    type="number"
+                    step="0.01"
+                    placeholder="Do produto"
+                    [attr.aria-label]="'Preço próprio ' + (i + 1)"
+                    [formField]="v.price"
+                  />
+                  @if (!isEdit()) {
+                    <input
+                      uiInput
+                      type="number"
+                      [attr.aria-label]="'Estoque inicial ' + (i + 1)"
+                      [formField]="v.initialStock"
+                    />
+                  } @else {
+                    <span class="flex h-11 items-center text-sm text-muted">—</span>
+                  }
+                  @if (model().variants.length > 1) {
+                    <button
+                      type="button"
+                      class="flex h-11 w-9 items-center justify-center rounded-[10px] text-danger-fg hover:bg-danger-bg"
+                      [attr.aria-label]="'Remover variação ' + (i + 1)"
+                      (click)="removeVariant(i)"
+                    >
+                      <ui-icon name="trash" [size]="16" />
+                    </button>
+                  } @else {
+                    <span></span>
+                  }
+                </div>
+              }
+            </div>
+          </div>
+          @if (isEdit()) {
+            <p class="m-0 mt-3 text-xs text-muted">
+              O estoque de produtos existentes é ajustado na tela de Estoque.
+            </p>
+          }
+        </ui-card>
+      </div>
+
+      <div class="flex min-w-0 flex-col gap-4">
+        <ui-card title="Imagens">
+          <label
+            class="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-line-strong px-4 py-7 text-center hover:bg-canvas"
+            [class.opacity-60]="uploading()"
+            (dragover)="$event.preventDefault()"
+            (drop)="onDrop($event)"
+          >
+            <ui-icon name="image" [size]="26" class="text-muted" />
+            <span class="text-sm font-medium">{{
+              uploading() ? 'Enviando…' : 'Arraste as fotos ou clique para enviar'
+            }}</span>
+            <span class="text-xs text-muted">PNG ou JPG, até 5 MB</span>
+            <input
+              type="file"
+              class="sr-only"
+              accept="image/png,image/jpeg"
+              multiple
+              (change)="onFiles($any($event.target).files); $any($event.target).value = ''"
+            />
+          </label>
+          @if (images().length) {
+            <ul class="m-0 mt-3 grid list-none grid-cols-3 gap-2 p-0">
+              @for (url of images(); track url; let i = $index) {
+                <li class="group relative">
+                  <img [src]="url" alt="" class="aspect-square w-full rounded-lg object-cover" />
+                  <button
+                    type="button"
+                    class="absolute top-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-ink/70 text-white"
+                    [attr.aria-label]="'Remover imagem ' + (i + 1)"
+                    (click)="removeImage(i)"
+                  >
+                    <ui-icon name="close" [size]="14" />
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+        </ui-card>
+
+        <ui-card title="Organização">
           <div class="flex flex-col gap-4">
-            <ui-field label="Unidade" forId="unit">
-              <select uiInput id="unit" [formField]="f.unit">
-                @for (u of units; track u) {
-                  <option [value]="u">{{ u }}</option>
-                }
-              </select>
-            </ui-field>
+            <label class="flex items-center justify-between gap-3 text-sm font-medium">
+              Produto ativo
+              <input
+                type="checkbox"
+                class="h-4 w-4 accent-[var(--color-primary)]"
+                [formField]="f.active"
+              />
+            </label>
             <ui-field
               label="Estoque mínimo"
               forId="minStock"
@@ -269,14 +320,13 @@ function toModel(p: Product): ProductModel {
             >
               <input uiInput id="minStock" type="number" [formField]="f.minStock" />
             </ui-field>
-            <label class="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                class="h-4 w-4 accent-[var(--color-primary)]"
-                [formField]="f.active"
-              />
-              Produto ativo
-            </label>
+            <ui-field label="Unidade de medida" forId="unit">
+              <select uiInput id="unit" [formField]="f.unit">
+                @for (u of units; track u) {
+                  <option [value]="u">{{ u }}</option>
+                }
+              </select>
+            </ui-field>
           </div>
         </ui-card>
 
@@ -310,6 +360,8 @@ export class ProductFormPage {
   protected readonly err = fieldError;
 
   protected readonly model = signal<ProductModel>(emptyProduct());
+  protected readonly images = signal<string[]>([]);
+  protected readonly uploading = signal(false);
   protected readonly f = form(this.model, (p) => {
     required(p.name, { message: 'Informe o nome do produto.' });
     required(p.categoryId, { message: 'Selecione a categoria.' });
@@ -338,8 +390,39 @@ export class ProductFormPage {
   constructor() {
     effect(() => {
       const product = this.existing.value();
-      if (product) this.model.set(toModel(product));
+      if (product) {
+        this.model.set(toModel(product));
+        this.images.set(product.images);
+      }
     });
+  }
+
+  protected onDrop(event: DragEvent) {
+    event.preventDefault();
+    void this.onFiles(event.dataTransfer?.files ?? null);
+  }
+
+  protected async onFiles(files: FileList | null) {
+    if (!files?.length) return;
+    this.uploading.set(true);
+    try {
+      for (const file of Array.from(files)) {
+        if (!/^image\/(png|jpe?g)$/.test(file.type)) {
+          this.toast.error(`"${file.name}" não é PNG ou JPG.`);
+          continue;
+        }
+        const { url } = await firstValueFrom(this.api.uploadImage(file));
+        this.images.update((list) => [...list, url]);
+      }
+    } catch (error) {
+      this.toast.error(errorMessage(error));
+    } finally {
+      this.uploading.set(false);
+    }
+  }
+
+  protected removeImage(index: number) {
+    this.images.update((list) => list.filter((_, i) => i !== index));
   }
 
   protected addVariant() {
@@ -367,7 +450,6 @@ export class ProductFormPage {
   }
 
   private toInput(m: ProductModel): ProductInput {
-    const existing = this.existing.value();
     return {
       name: m.name.trim(),
       description: m.description.trim(),
@@ -378,7 +460,7 @@ export class ProductFormPage {
       salePrice: m.salePrice ?? 0,
       minStock: m.minStock ?? 0,
       active: m.active,
-      images: existing?.images ?? [],
+      images: this.images(),
       fiscal: { ncm: m.ncm.trim(), cfop: m.cfop.trim() },
       variants: m.variants.map((v) => ({
         ...(v.id ? { id: v.id } : {}),

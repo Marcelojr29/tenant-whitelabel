@@ -64,10 +64,10 @@ const MOVEMENT_LABEL: Record<StockMovementType, string> = {
     <ui-page-header title="Estoque" eyebrow="Posição por loja">
       @if (canWrite()) {
         <button uiButton variant="secondary" type="button" (click)="open('adjustment')">
-          Ajuste
+          Inventário
         </button>
         <button uiButton variant="secondary" type="button" (click)="open('transfer')">
-          <ui-icon name="transfer" [size]="17" /> Transferir
+          <ui-icon name="transfer" [size]="17" /> Transferir entre lojas
         </button>
         <button uiButton type="button" (click)="open('entry')">
           <ui-icon name="plus" [size]="18" /> Entrada de mercadoria
@@ -77,7 +77,7 @@ const MOVEMENT_LABEL: Record<StockMovementType, string> = {
 
     <section class="grid gap-4 sm:grid-cols-3" aria-label="Resumo do estoque">
       <ui-kpi-card
-        label="Unidades em estoque"
+        label="Itens em estoque"
         [value]="summary.value() ? int(summary.value()!.totalUnits) : '…'"
       />
       <ui-kpi-card
@@ -126,48 +126,80 @@ const MOVEMENT_LABEL: Record<StockMovementType, string> = {
         </select>
       </div>
 
-      <ui-card [flush]="true">
-        <ui-data-table
-          [columns]="positionColumns()"
-          [rows]="positions.value()?.items ?? []"
-          [loading]="positions.isLoading()"
-          [trackBy]="trackVariant"
-        >
-          <ng-template uiCell let-row let-col="column">
-            @if (col.key.startsWith('store:')) {
-              {{ qty(row, col.key.slice(6)) }}
-            } @else {
-              @switch (col.key) {
-                @case ('product') {
-                  <p class="m-0 font-semibold">
-                    {{ row.productName }}
-                    @if (row.variantLabel) {
-                      <span class="font-normal text-muted"> · {{ row.variantLabel }}</span>
-                    }
-                  </p>
-                  <p class="m-0 text-xs text-muted">{{ row.sku }}</p>
-                }
-                @case ('total') {
-                  <span class="font-semibold">{{ row.total }}</span>
-                }
-                @case ('min') {
-                  {{ row.minStock }}
-                }
-                @case ('status') {
-                  <ui-status-pill [tone]="statusMap[row.status].tone">{{
-                    statusMap[row.status].label
-                  }}</ui-status-pill>
+      <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <ui-card [flush]="true">
+          <ui-data-table
+            [columns]="positionColumns()"
+            [rows]="positions.value()?.items ?? []"
+            [loading]="positions.isLoading()"
+            [trackBy]="trackVariant"
+          >
+            <ng-template uiCell let-row let-col="column">
+              @if (col.key.startsWith('store:')) {
+                {{ qty(row, col.key.slice(6)) }}
+              } @else {
+                @switch (col.key) {
+                  @case ('product') {
+                    <p class="m-0 font-semibold">
+                      {{ row.productName }}
+                      @if (row.variantLabel) {
+                        <span class="font-normal text-muted"> · {{ row.variantLabel }}</span>
+                      }
+                    </p>
+                    <p class="m-0 text-xs text-muted">{{ row.sku }}</p>
+                  }
+                  @case ('total') {
+                    <span class="font-semibold">{{ row.total }}</span>
+                  }
+                  @case ('status') {
+                    <ui-status-pill [tone]="statusMap[row.status].tone">{{
+                      statusMap[row.status].label
+                    }}</ui-status-pill>
+                  }
                 }
               }
-            }
-          </ng-template>
-        </ui-data-table>
-        <ui-pagination
-          [(page)]="positionPage"
-          [pageSize]="pageSize"
-          [total]="positions.value()?.total ?? 0"
-        />
-      </ui-card>
+            </ng-template>
+          </ui-data-table>
+          <ui-pagination
+            [(page)]="positionPage"
+            [pageSize]="pageSize"
+            [total]="positions.value()?.total ?? 0"
+          />
+        </ui-card>
+        <ui-card title="Movimentações recentes">
+          @if (recent.value()?.items?.length) {
+            <ul class="m-0 mt-1 flex list-none flex-col p-0">
+              @for (m of recent.value()!.items; track m.id) {
+                <li
+                  class="flex items-center justify-between gap-3 border-t border-line-soft py-3 first:border-t-0"
+                >
+                  <div class="min-w-0">
+                    <p class="m-0 text-sm font-semibold">{{ movementLabel[m.type] }}</p>
+                    <p class="m-0 truncate text-xs text-muted">
+                      {{ m.description }}{{ m.reference ? ' · ' + m.reference : '' }}
+                    </p>
+                    <p class="m-0 text-xs text-muted">{{ m.createdAt | dateBr: true }}</p>
+                  </div>
+                  <span
+                    class="shrink-0 text-sm font-semibold"
+                    [class]="m.quantity > 0 ? 'text-success-fg' : 'text-danger-fg'"
+                    >{{ m.quantity > 0 ? '+' : '' }}{{ m.quantity }}</span
+                  >
+                </li>
+              }
+            </ul>
+            <button
+              type="button"
+              class="mt-2 text-[13px] font-medium text-primary hover:underline"
+              (click)="tab.set('movements')"
+            >
+              Ver todas as movimentações
+            </button>
+          } @else {
+            <p class="m-0 text-sm text-muted">Nenhuma movimentação ainda.</p>
+          }
+        </ui-card>
+      </div>
     } @else {
       <ui-card [flush]="true">
         <ui-data-table
@@ -257,6 +289,10 @@ export class InventoryPage {
     stream: ({ params }) => this.api.movements(params),
   });
 
+  protected readonly recent = rxResource({
+    stream: () => this.api.movements({ page: 1, pageSize: 5 }),
+  });
+
   /** Uma coluna por loja, montada a partir dos dados de referência. */
   protected readonly positionColumns = computed<TableColumn[]>(() => [
     { key: 'product', header: 'Produto' },
@@ -266,7 +302,6 @@ export class InventoryPage {
       align: 'right' as const,
     })),
     { key: 'total', header: 'Total', align: 'right' },
-    { key: 'min', header: 'Mínimo', align: 'right' },
     { key: 'status', header: 'Situação' },
   ]);
 
@@ -291,6 +326,7 @@ export class InventoryPage {
     if (done) {
       this.positions.reload();
       this.movements.reload();
+      this.recent.reload();
       this.summary.reload();
     }
   }

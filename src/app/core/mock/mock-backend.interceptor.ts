@@ -1,6 +1,6 @@
 import { HttpErrorResponse, HttpInterceptorFn, HttpResponse } from '@angular/common/http';
 import { environment } from '@env/environment';
-import { delay, of, throwError } from 'rxjs';
+import { catchError, delay, from, map, of, throwError } from 'rxjs';
 import { MockError, MockQuery, MockRouter } from './mock-router';
 import { buildMockRouter } from './mock-routes';
 
@@ -55,9 +55,19 @@ export const mockBackendInterceptor: HttpInterceptorFn = (req, next) => {
       body: req.body,
       token,
     });
-    return of(new HttpResponse({ status: 200, url: req.url, body: result ?? null })).pipe(
-      delay(latency),
-    );
+    const ok = (body: unknown) =>
+      new HttpResponse({ status: 200, url: req.url, body: body ?? null });
+    // Handlers podem ser assíncronos (ex.: ler um arquivo enviado).
+    if (result instanceof Promise) {
+      return from(result).pipe(
+        map(ok),
+        catchError((error: unknown) =>
+          error instanceof MockError ? fail(error) : throwError(() => error),
+        ),
+        delay(latency),
+      );
+    }
+    return of(ok(result)).pipe(delay(latency));
   } catch (error) {
     if (error instanceof MockError) return fail(error);
     throw error;

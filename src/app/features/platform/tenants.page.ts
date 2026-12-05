@@ -3,10 +3,10 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { PlatformApi } from '@core/api/platform.api';
 import { errorMessage } from '@core/http/api-error';
-import type { PlanKey, TenantStatus, TenantSummary } from '@core/models';
+import type { ModuleKey, PlanKey, TenantStatus, TenantSummary } from '@core/models';
 import { ToastService } from '@core/notifications/toast.service';
-import { BrlPipe, DateBrPipe, int } from '@shared/format';
-import { PLAN_LABEL } from '@shared/labels';
+import { BrlPipe, int } from '@shared/format';
+import { MODULE_SHORT, PLAN_LABEL } from '@shared/labels';
 import { Button } from '@shared/ui/button';
 import { Card } from '@shared/ui/card';
 import { DataTable, TableColumn, UiCell } from '@shared/ui/data-table';
@@ -42,7 +42,6 @@ const STATUS: Record<TenantStatus, { label: string; tone: Tone }> = {
     Pagination,
     StatusPill,
     BrlPipe,
-    DateBrPipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-5' },
@@ -114,26 +113,31 @@ const STATUS: Record<TenantStatus, { label: string; tone: Tone }> = {
         <ng-template uiCell let-row let-col="column">
           @switch (col.key) {
             @case ('company') {
-              <div class="flex items-center gap-3">
-                <span
-                  class="h-8 w-8 shrink-0 rounded-lg"
-                  [style.background]="row.primaryColor"
-                  aria-hidden="true"
-                ></span>
-                <div class="min-w-0">
-                  <p class="m-0 truncate font-semibold">{{ row.companyName }}</p>
-                  <p class="m-0 truncate text-xs text-muted">{{ row.domain }}</p>
-                </div>
-              </div>
+              <span class="font-semibold">{{ row.companyName }}</span>
+            }
+            @case ('domain') {
+              <span class="text-ink-2">{{ row.domain }}</span>
+            }
+            @case ('modules') {
+              <span
+                class="block max-w-40 truncate text-[13px] text-ink-2"
+                [title]="modulesOf(row)"
+                >{{ modulesOf(row) }}</span
+              >
+            }
+            @case ('color') {
+              <span
+                class="inline-block h-[22px] w-[22px] rounded-full align-middle"
+                [style.background]="row.primaryColor"
+                role="img"
+                aria-label="Cor da marca"
+              ></span>
             }
             @case ('plan') {
               {{ planLabel[row.plan] }}
             }
             @case ('users') {
               {{ row.usersCount }}
-            }
-            @case ('created') {
-              {{ row.createdAt | dateBr }}
             }
             @case ('status') {
               <ui-status-pill [tone]="statusMap[row.status].tone">{{
@@ -166,6 +170,8 @@ export class TenantsPage {
   protected readonly planLabel: Record<string, string> = PLAN_LABEL;
   protected readonly planKeys = Object.keys(PLAN_LABEL) as PlanKey[];
   protected readonly int = int;
+  protected readonly modulesOf = (t: TenantSummary) =>
+    t.modules.map((m: ModuleKey) => MODULE_SHORT[m]).join(', ');
 
   protected readonly search = signal('');
   protected readonly status = signal('');
@@ -178,10 +184,12 @@ export class TenantsPage {
 
   protected readonly columns: TableColumn[] = [
     { key: 'company', header: 'Empresa' },
+    { key: 'domain', header: 'Domínio' },
     { key: 'plan', header: 'Plano' },
+    { key: 'modules', header: 'Módulos' },
     { key: 'users', header: 'Usuários', align: 'right' },
-    { key: 'created', header: 'Criado em' },
-    { key: 'status', header: 'Situação' },
+    { key: 'status', header: 'Status' },
+    { key: 'color', header: 'Cor', align: 'center', width: '56px' },
     { key: 'actions', header: '', align: 'right', width: '110px' },
   ];
   protected readonly trackById = (row: TenantSummary) => row.id;

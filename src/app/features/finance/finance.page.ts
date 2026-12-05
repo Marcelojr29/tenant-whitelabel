@@ -10,7 +10,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import type { ChartConfiguration } from 'chart.js';
 import { FinanceApi } from '@core/api/finance.api';
 import { AuthStore } from '@core/auth/auth.store';
-import type { EntryStatus, EntryType, FinancialEntry } from '@core/models';
+import type { CommissionRow, EntryStatus, EntryType, FinancialEntry } from '@core/models';
 import { BrlPipe, DateBrPipe, brl } from '@shared/format';
 import { Button } from '@shared/ui/button';
 import { Card } from '@shared/ui/card';
@@ -23,6 +23,7 @@ import { Icon } from '@shared/ui/icon';
 import { KpiCard } from '@shared/ui/kpi-card';
 import { PageHeader } from '@shared/ui/page-header';
 import { Pagination } from '@shared/ui/pagination';
+import { PeriodSelect, rangeOf } from '@shared/ui/period-select';
 import { SearchInput } from '@shared/ui/search-input';
 import { StatusPill, Tone } from '@shared/ui/status-pill';
 import { EntryDialog, SettleDialog } from './finance-dialogs';
@@ -36,6 +37,7 @@ const STATUS: Record<EntryStatus, { label: string; tone: Tone }> = {
 @Component({
   selector: 'twl-finance-page',
   imports: [
+    PeriodSelect,
     PageHeader,
     Button,
     Icon,
@@ -55,7 +57,7 @@ const STATUS: Record<EntryStatus, { label: string; tone: Tone }> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-5' },
   template: `
-    <ui-page-header title="Financeiro" eyebrow="Contas e fluxo de caixa">
+    <ui-page-header title="Financeiro" eyebrow="Gestão">
       @if (canWrite()) {
         <button uiButton type="button" (click)="newEntry()">
           <ui-icon name="plus" [size]="18" /> Novo lançamento
@@ -75,94 +77,197 @@ const STATUS: Record<EntryStatus, { label: string; tone: Tone }> = {
         valueTone="danger"
       />
       <ui-kpi-card
-        label="Saldo projetado"
+        label="Saldo previsto"
         [value]="summary.value() ? brl(summary.value()!.projectedBalance) : '…'"
         [valueTone]="(summary.value()?.projectedBalance ?? 0) < 0 ? 'danger' : 'default'"
       />
     </section>
 
-    <ui-card title="Fluxo de caixa projetado (4 semanas)">
-      @if (chartConfig(); as config) {
-        <ui-chart [config]="config" label="Entradas e saídas previstas por semana" class="h-60" />
-      } @else {
-        <div class="h-60 animate-pulse rounded-lg bg-track"></div>
-      }
-    </ui-card>
+    <ui-filter-chips [options]="tabs" [(value)]="tab" label="Seções do financeiro" />
 
-    <div class="flex flex-wrap items-center gap-3">
-      <ui-filter-chips [options]="typeChips" [(value)]="type" label="Tipo de lançamento" />
-      <ui-search-input
-        class="ml-auto min-w-56 flex-1 sm:max-w-xs"
-        [(value)]="search"
-        placeholder="Buscar lançamento"
-      />
-      <label class="sr-only" for="fin-status">Situação</label>
-      <select
-        uiInput
-        id="fin-status"
-        class="!w-auto"
-        (change)="status.set($any($event.target).value)"
-      >
-        <option value="">Todas as situações</option>
-        <option value="pending">Pendentes</option>
-        <option value="overdue">Vencidos</option>
-        <option value="paid">Pagos</option>
-      </select>
-    </div>
-
-    <ui-card [flush]="true">
-      <ui-data-table
-        [columns]="columns"
-        [rows]="list.value()?.items ?? []"
-        [loading]="list.isLoading()"
-        [trackBy]="trackById"
-        emptyTitle="Nenhum lançamento encontrado"
-      >
-        <ng-template uiCell let-row let-col="column">
-          @switch (col.key) {
-            @case ('description') {
-              <p class="m-0 font-semibold">{{ row.description }}</p>
-              <p class="m-0 text-xs text-muted">
-                {{ row.category }}
-                @if (row.counterparty) {
-                  · {{ row.counterparty }}
-                }
-              </p>
-            }
-            @case ('type') {
-              {{ row.type === 'payable' ? 'A pagar' : 'A receber' }}
-            }
-            @case ('due') {
-              {{ row.dueDate | dateBr }}
-            }
-            @case ('amount') {
-              <span
-                class="font-semibold"
-                [class]="row.type === 'payable' ? 'text-danger-fg' : 'text-success-fg'"
-                >{{ row.type === 'payable' ? '−' : '+' }} {{ row.amount | brl }}</span
-              >
-            }
-            @case ('status') {
-              <ui-status-pill [tone]="statusMap[row.status].tone">{{
-                statusMap[row.status].label
-              }}</ui-status-pill>
-            }
-            @case ('actions') {
-              @if (canWrite() && row.status !== 'paid') {
-                <button
-                  type="button"
-                  class="rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-primary hover:bg-primary-soft"
-                  (click)="settle(row)"
-                >
-                  {{ row.type === 'payable' ? 'Pagar' : 'Receber' }}
-                </button>
-              }
-            }
+    @switch (tab()) {
+      @case ('cashflow') {
+        <ui-card title="Fluxo de caixa projetado">
+          <label class="sr-only" for="weeks">Semanas</label>
+          <select
+            cardActions
+            uiInput
+            id="weeks"
+            class="!h-9 !w-auto text-[13px]"
+            (change)="weeks.set(+$any($event.target).value)"
+          >
+            <option value="4">4 semanas</option>
+            <option value="8">8 semanas</option>
+            <option value="12">12 semanas</option>
+          </select>
+          @if (chartConfig(); as config) {
+            <ui-chart
+              [config]="config"
+              label="Entradas e saídas previstas por semana"
+              class="h-72"
+            />
+          } @else {
+            <div class="h-72 animate-pulse rounded-lg bg-track"></div>
           }
-        </ng-template>
-      </ui-data-table>
-      <ui-pagination [(page)]="page" [pageSize]="pageSize" [total]="list.value()?.total ?? 0" />
-    </ui-card>
+        </ui-card>
+        <ui-card [flush]="true">
+          <ui-data-table
+            [columns]="weekColumns"
+            [rows]="cashflow.value() ?? []"
+            [loading]="cashflow.isLoading()"
+            emptyTitle="Sem lançamentos no período"
+          >
+            <ng-template uiCell let-row let-col="column">
+              @switch (col.key) {
+                @case ('label') {
+                  <span class="font-semibold">{{ row.label }}</span>
+                }
+                @case ('inflow') {
+                  <span class="text-success-fg">{{ row.inflow | brl }}</span>
+                }
+                @case ('outflow') {
+                  <span class="text-danger-fg">{{ row.outflow | brl }}</span>
+                }
+                @case ('balance') {
+                  <span
+                    class="font-semibold"
+                    [class]="row.inflow - row.outflow < 0 ? 'text-danger-fg' : ''"
+                    >{{ row.inflow - row.outflow | brl }}</span
+                  >
+                }
+              }
+            </ng-template>
+          </ui-data-table>
+        </ui-card>
+      }
+      @case ('commissions') {
+        <div class="flex flex-wrap items-center gap-3">
+          <ui-period-select [(range)]="range" initial="30d" />
+          <p class="m-0 ml-auto text-sm text-muted">
+            Total de comissões:
+            <strong class="text-ink">{{ commissionTotal() | brl }}</strong>
+          </p>
+        </div>
+        <ui-card [flush]="true">
+          <ui-data-table
+            [columns]="commissionColumns"
+            [rows]="commissions.value() ?? []"
+            [loading]="commissions.isLoading()"
+            [trackBy]="trackSeller"
+            emptyTitle="Sem vendas no período"
+          >
+            <ng-template uiCell let-row let-col="column">
+              @switch (col.key) {
+                @case ('seller') {
+                  <span class="font-semibold">{{ row.sellerName }}</span>
+                }
+                @case ('count') {
+                  {{ row.salesCount }}
+                }
+                @case ('revenue') {
+                  {{ row.revenue | brl }}
+                }
+                @case ('rate') {
+                  {{ row.ratePct }}%
+                }
+                @case ('commission') {
+                  <span class="font-semibold">{{ row.commission | brl }}</span>
+                }
+              }
+            </ng-template>
+          </ui-data-table>
+        </ui-card>
+      }
+      @default {
+        <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <ui-card [flush]="true">
+            <div class="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
+              <ui-search-input
+                class="min-w-48 flex-1"
+                [(value)]="search"
+                placeholder="Buscar lançamento"
+              />
+              <label class="sr-only" for="fin-status">Situação</label>
+              <select
+                uiInput
+                id="fin-status"
+                class="!w-auto"
+                (change)="status.set($any($event.target).value)"
+              >
+                <option value="">Todas as situações</option>
+                <option value="pending">Pendentes</option>
+                <option value="overdue">Vencidos</option>
+                <option value="paid">Pagos</option>
+              </select>
+            </div>
+            <ui-data-table
+              [columns]="columns"
+              [rows]="list.value()?.items ?? []"
+              [loading]="list.isLoading()"
+              [trackBy]="trackById"
+              emptyTitle="Nenhum lançamento encontrado"
+            >
+              <ng-template uiCell let-row let-col="column">
+                @switch (col.key) {
+                  @case ('due') {
+                    {{ row.dueDate | dateBr }}
+                  }
+                  @case ('description') {
+                    <p class="m-0 font-semibold">{{ row.description }}</p>
+                    @if (row.counterparty) {
+                      <p class="m-0 text-xs text-muted">{{ row.counterparty }}</p>
+                    }
+                  }
+                  @case ('category') {
+                    {{ row.category }}
+                  }
+                  @case ('amount') {
+                    <span
+                      class="font-semibold"
+                      [class]="row.type === 'payable' ? 'text-danger-fg' : 'text-success-fg'"
+                      >{{ row.amount | brl }}</span
+                    >
+                  }
+                  @case ('status') {
+                    <ui-status-pill [tone]="statusMap[row.status].tone">{{
+                      statusMap[row.status].label
+                    }}</ui-status-pill>
+                  }
+                  @case ('actions') {
+                    @if (canWrite() && row.status !== 'paid') {
+                      <button
+                        type="button"
+                        class="rounded-lg px-2.5 py-1.5 text-[13px] font-medium text-primary hover:bg-primary-soft"
+                        (click)="settle(row)"
+                      >
+                        {{ row.type === 'payable' ? 'Pagar' : 'Receber' }}
+                      </button>
+                    }
+                  }
+                }
+              </ng-template>
+            </ui-data-table>
+            <ui-pagination
+              [(page)]="page"
+              [pageSize]="pageSize"
+              [total]="list.value()?.total ?? 0"
+            />
+          </ui-card>
+
+          <ui-card title="Fluxo de caixa por semana">
+            @if (chartConfig(); as config) {
+              <ui-chart
+                [config]="config"
+                label="Entradas e saídas previstas por semana"
+                class="h-64"
+              />
+            } @else {
+              <div class="h-64 animate-pulse rounded-lg bg-track"></div>
+            }
+          </ui-card>
+        </div>
+      }
+    }
   `,
 })
 export class FinancePage {
@@ -171,16 +276,22 @@ export class FinancePage {
   private readonly auth = inject(AuthStore);
   protected readonly canWrite = computed(() => this.auth.can('finance:write'));
 
-  protected readonly typeChips = [
-    { value: '', label: 'Todos' },
-    { value: 'payable', label: 'A pagar' },
-    { value: 'receivable', label: 'A receber' },
+  protected readonly tabs = [
+    { value: 'payable', label: 'Contas a pagar' },
+    { value: 'receivable', label: 'Contas a receber' },
+    { value: 'cashflow', label: 'Fluxo de caixa' },
+    { value: 'commissions', label: 'Comissões' },
   ];
   protected readonly statusMap: Record<string, { label: string; tone: Tone }> = STATUS;
   protected readonly brl = brl;
-  protected readonly type = signal('');
+  protected readonly tab = signal('payable');
+  protected readonly type = computed<EntryType>(() =>
+    this.tab() === 'receivable' ? 'receivable' : 'payable',
+  );
   protected readonly status = signal('');
   protected readonly search = signal('');
+  protected readonly weeks = signal(4);
+  protected readonly range = signal(rangeOf('30d'));
   protected readonly pageSize = 20;
   protected readonly page = linkedSignal({
     source: () => [this.type(), this.status(), this.search()],
@@ -188,25 +299,52 @@ export class FinancePage {
   });
 
   protected readonly columns: TableColumn[] = [
-    { key: 'description', header: 'Descrição' },
-    { key: 'type', header: 'Tipo' },
     { key: 'due', header: 'Vencimento' },
+    { key: 'description', header: 'Descrição' },
+    { key: 'category', header: 'Categoria' },
     { key: 'amount', header: 'Valor', align: 'right' },
     { key: 'status', header: 'Situação' },
-    { key: 'actions', header: '', align: 'right', width: '100px' },
+    { key: 'actions', header: '', align: 'right', width: '90px' },
   ];
+  protected readonly weekColumns: TableColumn[] = [
+    { key: 'label', header: 'Semana' },
+    { key: 'inflow', header: 'Entradas', align: 'right' },
+    { key: 'outflow', header: 'Saídas', align: 'right' },
+    { key: 'balance', header: 'Saldo', align: 'right' },
+  ];
+  protected readonly commissionColumns: TableColumn[] = [
+    { key: 'seller', header: 'Vendedor' },
+    { key: 'count', header: 'Vendas', align: 'right' },
+    { key: 'revenue', header: 'Faturamento', align: 'right' },
+    { key: 'rate', header: 'Comissão', align: 'right' },
+    { key: 'commission', header: 'A pagar', align: 'right' },
+  ];
+  protected readonly trackSeller = (row: CommissionRow) => row.sellerId;
   protected readonly trackById = (row: FinancialEntry) => row.id;
 
   protected readonly summary = rxResource({ stream: () => this.api.summary() });
-  protected readonly cashflow = rxResource({ stream: () => this.api.cashflow(4) });
+  protected readonly cashflow = rxResource({
+    params: () => (this.tab() === 'cashflow' ? this.weeks() : 4),
+    stream: ({ params }) => this.api.cashflow(params),
+  });
+  protected readonly commissions = rxResource({
+    params: () => (this.tab() === 'commissions' ? this.range() : undefined),
+    stream: ({ params }) => this.api.commissions(params),
+  });
+  protected readonly commissionTotal = computed(() =>
+    (this.commissions.value() ?? []).reduce((sum, r) => sum + r.commission, 0),
+  );
   protected readonly list = rxResource({
-    params: () => ({
-      q: this.search(),
-      type: (this.type() || undefined) as EntryType | undefined,
-      status: (this.status() || undefined) as EntryStatus | undefined,
-      page: this.page(),
-      pageSize: this.pageSize,
-    }),
+    params: () =>
+      this.tab() === 'cashflow' || this.tab() === 'commissions'
+        ? undefined
+        : {
+            q: this.search(),
+            type: this.type(),
+            status: (this.status() || undefined) as EntryStatus | undefined,
+            page: this.page(),
+            pageSize: this.pageSize,
+          },
     stream: ({ params }) => this.api.entries(params),
   });
 

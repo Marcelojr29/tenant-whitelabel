@@ -22,17 +22,24 @@ import { TenantService } from '@core/tenant/tenant.service';
       >
     }
     @if (showName()) {
-      <span
-        class="text-[17px] font-bold tracking-tight"
-        [class]="onDark() ? 'text-white' : 'text-ink'"
-        >{{ branding().displayName }}</span
-      >
+      <span class="flex min-w-0 flex-col leading-tight">
+        <span
+          class="truncate text-[17px] font-bold tracking-tight"
+          [class]="onDark() ? 'text-white' : 'text-ink'"
+          >{{ branding().displayName }}</span
+        >
+        @if (subtitle()) {
+          <span class="truncate text-xs font-normal text-muted">{{ subtitle() }}</span>
+        }
+      </span>
     }
   `,
 })
 export class BrandMark {
   readonly onDark = input(false);
   readonly showName = input(true);
+  /** Linha pequena abaixo do nome (ex.: a loja atual). */
+  readonly subtitle = input<string>();
 
   protected readonly branding = inject(TenantService).branding;
   protected readonly initial = computed(() =>

@@ -1,4 +1,4 @@
-import type { Id, IsoDateTime, Money, PageQuery } from './common';
+import type { Id, IsoDate, IsoDateTime, Money, PageQuery } from './common';
 import type { ModuleKey, PlanKey } from './tenant';
 
 export type TenantStatus = 'active' | 'trial' | 'past_due' | 'suspended';
@@ -59,4 +59,65 @@ export interface PlanSummary {
   modules: ModuleKey[];
   maxUsers: number;
   maxStores: number;
+  /** Quantos tenants estão neste plano. */
+  tenantsCount: number;
+}
+
+export type InvoiceStatus = 'paid' | 'open' | 'overdue';
+
+/** Item de GET /platform/invoices */
+export interface Invoice {
+  id: Id;
+  tenantId: Id;
+  companyName: string;
+  /** Competência, 'YYYY-MM'. */
+  reference: string;
+  amount: Money;
+  dueDate: IsoDate;
+  status: InvoiceStatus;
+}
+
+export interface InvoiceListQuery extends PageQuery {
+  status?: InvoiceStatus;
+}
+
+/** GET/PUT /platform/default-branding — padrão aplicado a tenants novos. */
+export interface DefaultBranding {
+  primaryColor: string;
+  loginTitle: string;
+  loginSubtitle: string;
+  loginHighlights: string[];
+}
+
+/** Item de GET /platform/audit-logs */
+export interface AuditLog {
+  id: Id;
+  at: IsoDateTime;
+  actor: string;
+  /** Ex.: 'tenant.created', 'user.login', 'plan.changed' */
+  action: string;
+  target: string;
+  ip: string;
+}
+
+export type TicketStatus = 'open' | 'in_progress' | 'resolved';
+export type TicketPriority = 'low' | 'normal' | 'high';
+
+/** Item de GET /platform/tickets */
+export interface SupportTicket {
+  id: Id;
+  subject: string;
+  companyName: string;
+  priority: TicketPriority;
+  status: TicketStatus;
+  createdAt: IsoDateTime;
+}
+
+export interface TicketListQuery extends PageQuery {
+  status?: TicketStatus;
+}
+
+/** PATCH /platform/tickets/:id */
+export interface TicketUpdateRequest {
+  status: TicketStatus;
 }

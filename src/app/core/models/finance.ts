@@ -60,3 +60,14 @@ export interface CashflowPoint {
   inflow: Money;
   outflow: Money;
 }
+
+/** Item de GET /finance/commissions?from=&to= */
+export interface CommissionRow {
+  sellerId: Id;
+  sellerName: string;
+  salesCount: number;
+  revenue: Money;
+  /** Percentual de comissão aplicado, em %. */
+  ratePct: number;
+  commission: Money;
+}

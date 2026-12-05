@@ -4,6 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { AuthService } from '@core/auth/auth.service';
 import { AuthStore } from '@core/auth/auth.store';
+import { ReferenceData } from '@core/tenant/reference-data.service';
 import { TenantService } from '@core/tenant/tenant.service';
 import { Avatar } from '@shared/ui/avatar';
 import { Icon } from '@shared/ui/icon';
@@ -30,7 +31,7 @@ import { NAV_ITEMS } from './nav';
         [class]="drawerOpen() ? 'translate-x-0' : '-translate-x-full'"
         aria-label="Menu principal"
       >
-        <div class="px-4 pt-5 pb-4"><twl-brand-mark /></div>
+        <div class="px-4 pt-5 pb-4"><twl-brand-mark [subtitle]="storeName()" /></div>
 
         <nav class="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3">
           @for (item of items(); track item.path) {
@@ -90,6 +91,7 @@ export class ShellLayout {
   private readonly store = inject(AuthStore);
   private readonly tenant = inject(TenantService);
   private readonly router = inject(Router);
+  private readonly reference = inject(ReferenceData);
 
   protected readonly user = this.store.user;
   protected readonly drawerOpen = signal(false);
@@ -101,6 +103,13 @@ export class ShellLayout {
         (!i.permission || this.store.can(i.permission)),
     ),
   );
+
+  /** Loja principal do usuário (a primeira de storeIds), mostrada abaixo do nome da marca. */
+  protected readonly storeName = computed(() => {
+    const ids = this.user()?.storeIds ?? [];
+    const stores = this.reference.stores();
+    return stores.find((s) => s.id === ids[0])?.name ?? stores[0]?.name;
+  });
 
   protected readonly roleLabel = computed(
     () =>

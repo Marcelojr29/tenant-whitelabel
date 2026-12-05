@@ -24,7 +24,9 @@ O segundo tenant de exemplo é `pdv.bompreco.com.br` (cor e módulos diferentes)
 ## Telas
 
 Login (70% marca / 30% formulário) · Dashboard · Produtos · Cadastro de produto · Estoque · Frente de caixa (PDV) · Vendas ·
-Clientes · Financeiro · Relatórios · Configurações (empresa, marca com pré-visualização, módulos, usuários) · Super admin (tenants).
+Clientes · Financeiro (contas a pagar/receber, fluxo de caixa, comissões) · Relatórios (Curva ABC, vendas por período, margem, vendedores, lojas, giro de estoque, exportar PDF/CSV) ·
+Configurações (marca com pré-visualização e módulos, empresa, filiais, usuários, formas de pagamento, impostos, integrações) ·
+Super admin (tenants, planos e assinaturas, faturamento, marca padrão, logs de auditoria, suporte).
 
 ## Estrutura
 

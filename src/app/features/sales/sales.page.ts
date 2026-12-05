@@ -3,16 +3,23 @@ import {
   Component,
   computed,
   inject,
+  input,
   linkedSignal,
   signal,
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { SalesApi } from '@core/api/sales.api';
 import { AuthStore } from '@core/auth/auth.store';
 import { errorMessage } from '@core/http/api-error';
 import type { PaymentMethod, Sale, SaleListItem, SaleStatus } from '@core/models';
+import { ToastService } from '@core/notifications/toast.service';
 import { ReferenceData } from '@core/tenant/reference-data.service';
-import { BrlPipe, DateBrPipe, PAYMENT_LABEL, SALE_STATUS, isoDay } from '@shared/format';
+import { TenantService } from '@core/tenant/tenant.service';
+import { downloadCsv } from '@shared/csv';
+import { printReceipt } from '@shared/print';
+import { BrlPipe, DateBrPipe, PAYMENT_LABEL, SALE_STATUS, formatDateTime } from '@shared/format';
 import { Button } from '@shared/ui/button';
 import { Card } from '@shared/ui/card';
 import { DataTable, TableColumn, UiCell } from '@shared/ui/data-table';
@@ -20,7 +27,9 @@ import { DialogService } from '@shared/ui/dialog';
 import { UiInput } from '@shared/ui/field';
 import { FilterChips } from '@shared/ui/filter-chips';
 import { PageHeader } from '@shared/ui/page-header';
+import { Icon } from '@shared/ui/icon';
 import { Pagination } from '@shared/ui/pagination';
+import { PeriodSelect, rangeOf } from '@shared/ui/period-select';
 import { SearchInput } from '@shared/ui/search-input';
 import { StatusPill, Tone } from '@shared/ui/status-pill';
 import { SaleActionData, SaleActionDialog } from './sale-action-dialog';
@@ -40,40 +49,37 @@ import { SaleActionData, SaleActionDialog } from './sale-action-dialog';
     Button,
     BrlPipe,
     DateBrPipe,
+    RouterLink,
+    Icon,
+    PeriodSelect,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-5' },
   template: `
-    <ui-page-header title="Vendas" eyebrow="Histórico" />
+    <ui-page-header title="Vendas" eyebrow="Operação">
+      <button
+        uiButton
+        variant="secondary"
+        type="button"
+        [disabled]="exporting()"
+        (click)="exportCsv()"
+      >
+        <ui-icon name="download" [size]="17" /> {{ exporting() ? 'Exportando…' : 'Exportar' }}
+      </button>
+      @if (canSell()) {
+        <a uiButton routerLink="/pdv"><ui-icon name="plus" [size]="18" /> Nova venda</a>
+      }
+    </ui-page-header>
 
     <ui-filter-chips [options]="statusChips" [(value)]="status" label="Filtrar por status" />
 
-    <div class="flex flex-wrap items-end gap-3">
+    <div class="flex flex-wrap items-center gap-3">
       <ui-search-input
         class="min-w-56 flex-1"
         [(value)]="search"
         placeholder="Buscar por nº do pedido ou cliente"
       />
-      <label class="flex flex-col gap-1 text-xs text-muted"
-        >De
-        <input
-          uiInput
-          type="date"
-          class="!w-auto"
-          [value]="from()"
-          (change)="from.set($any($event.target).value)"
-        />
-      </label>
-      <label class="flex flex-col gap-1 text-xs text-muted"
-        >Até
-        <input
-          uiInput
-          type="date"
-          class="!w-auto"
-          [value]="to()"
-          (change)="to.set($any($event.target).value)"
-        />
-      </label>
+      <ui-period-select [(range)]="range" initial="30d" />
       <label class="sr-only" for="method">Forma de pagamento</label>
       <select uiInput id="method" class="!w-auto" (change)="method.set($any($event.target).value)">
         <option value="">Todos os pagamentos</option>
@@ -83,7 +89,7 @@ import { SaleActionData, SaleActionDialog } from './sale-action-dialog';
       </select>
     </div>
 
-    <div class="grid gap-4" [class]="selectedId() ? 'xl:grid-cols-[1fr_380px]' : ''">
+    <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
       <ui-card [flush]="true">
         @if (list.error()) {
           <p class="m-0 p-5 text-sm text-danger-fg" role="alert">{{ errorText() }}</p>
@@ -94,6 +100,7 @@ import { SaleActionData, SaleActionDialog } from './sale-action-dialog';
           [loading]="list.isLoading()"
           [clickable]="true"
           [trackBy]="trackById"
+          [activeKey]="selectedId()"
           emptyTitle="Nenhuma venda encontrada"
           (rowClick)="selectedId.set($event.id)"
         >
@@ -107,9 +114,6 @@ import { SaleActionData, SaleActionDialog } from './sale-action-dialog';
               }
               @case ('customer') {
                 {{ row.customerName ?? 'Consumidor final' }}
-              }
-              @case ('store') {
-                {{ row.storeName }}
               }
               @case ('payment') {
                 {{ paymentLabel[row.paymentMethod] }}
@@ -130,14 +134,6 @@ import { SaleActionData, SaleActionDialog } from './sale-action-dialog';
 
       @if (selectedId()) {
         <ui-card [title]="'Venda ' + (detail.value()?.number ?? '')" aria-label="Detalhe da venda">
-          <button
-            cardActions
-            type="button"
-            class="text-[13px] font-medium text-muted hover:text-ink"
-            (click)="selectedId.set(null)"
-          >
-            Fechar
-          </button>
           @if (detail.isLoading()) {
             <div class="h-40 animate-pulse rounded-lg bg-track"></div>
           } @else if (detail.value(); as sale) {
@@ -193,8 +189,11 @@ import { SaleActionData, SaleActionDialog } from './sale-action-dialog';
                   {{ sale.fiscalDocument.type }} nº {{ sale.fiscalDocument.number }}
                 </p>
               }
-              @if (canWrite() && sale.status === 'paid') {
-                <div class="flex gap-2">
+              <div class="flex flex-wrap gap-2">
+                <button uiButton variant="secondary" size="sm" type="button" (click)="print(sale)">
+                  <ui-icon name="download" [size]="15" /> Reimprimir cupom
+                </button>
+                @if (canWrite() && sale.status === 'paid') {
                   <button
                     uiButton
                     variant="secondary"
@@ -202,7 +201,7 @@ import { SaleActionData, SaleActionDialog } from './sale-action-dialog';
                     type="button"
                     (click)="act('refund', sale)"
                   >
-                    Devolver
+                    Troca / devolução
                   </button>
                   <button
                     uiButton
@@ -213,8 +212,8 @@ import { SaleActionData, SaleActionDialog } from './sale-action-dialog';
                   >
                     Cancelar venda
                   </button>
-                </div>
-              }
+                }
+              </div>
             </div>
           }
         </ui-card>
@@ -226,6 +225,11 @@ export class SalesPage {
   private readonly api = inject(SalesApi);
   private readonly dialog = inject(DialogService);
   private readonly auth = inject(AuthStore);
+  private readonly toast = inject(ToastService);
+  private readonly tenant = inject(TenantService);
+  protected readonly canSell = computed(
+    () => this.tenant.hasModule('pos') && this.auth.can('pos:write'),
+  );
   protected readonly canWrite = computed(() => this.auth.can('sales:write'));
   protected readonly stores = inject(ReferenceData).stores;
 
@@ -244,14 +248,15 @@ export class SalesPage {
   protected readonly saleStatus: Record<string, { label: string; tone: Tone }> = SALE_STATUS;
 
   protected readonly status = signal('');
-  protected readonly search = signal('');
+  /** Termo inicial vindo da busca global (?q=). */
+  readonly q = input<string>();
+  protected readonly search = linkedSignal(() => this.q() ?? '');
   protected readonly method = signal('');
-  protected readonly from = signal(isoDay(-30));
-  protected readonly to = signal(isoDay());
-  protected readonly selectedId = signal<string | null>(null);
+  protected readonly range = signal(rangeOf('30d'));
+  protected readonly exporting = signal(false);
   protected readonly pageSize = 20;
   protected readonly page = linkedSignal({
-    source: () => [this.status(), this.search(), this.method(), this.from(), this.to()],
+    source: () => [this.status(), this.search(), this.method(), this.range()],
     computation: () => 1,
   });
 
@@ -259,7 +264,6 @@ export class SalesPage {
     { key: 'number', header: 'Pedido' },
     { key: 'date', header: 'Data' },
     { key: 'customer', header: 'Cliente' },
-    { key: 'store', header: 'Loja' },
     { key: 'payment', header: 'Pagamento' },
     { key: 'total', header: 'Total', align: 'right' },
     { key: 'status', header: 'Status' },
@@ -271,12 +275,22 @@ export class SalesPage {
       q: this.search(),
       status: (this.status() || undefined) as SaleStatus | undefined,
       paymentMethod: (this.method() || undefined) as PaymentMethod | undefined,
-      from: this.from() || undefined,
-      to: this.to() || undefined,
+      from: this.range().from || undefined,
+      to: this.range().to || undefined,
       page: this.page(),
       pageSize: this.pageSize,
     }),
     stream: ({ params }) => this.api.list(params),
+  });
+  /** Venda aberta no painel: a primeira da lista, até o usuário escolher outra. */
+  protected readonly selectedId = linkedSignal<string | undefined, string | null>({
+    source: () => this.list.value()?.items[0]?.id,
+    computation: (first, previous) => {
+      const items = this.list.value()?.items ?? [];
+      return previous && items.some((i) => i.id === previous.value)
+        ? previous.value
+        : (first ?? null);
+    },
   });
   protected readonly detail = rxResource({
     params: () => this.selectedId() ?? undefined,
@@ -293,6 +307,48 @@ export class SalesPage {
     if (done) {
       this.list.reload();
       this.detail.reload();
+    }
+  }
+
+  protected print(sale: Sale) {
+    printReceipt(sale, this.tenant.branding().displayName);
+  }
+
+  /** Exporta todas as vendas do filtro atual (percorre as páginas de 100 em 100). */
+  protected async exportCsv() {
+    this.exporting.set(true);
+    try {
+      const base = {
+        q: this.search(),
+        status: (this.status() || undefined) as SaleStatus | undefined,
+        paymentMethod: (this.method() || undefined) as PaymentMethod | undefined,
+        from: this.range().from || undefined,
+        to: this.range().to || undefined,
+        pageSize: 100,
+      };
+      const rows: SaleListItem[] = [];
+      for (let page = 1; ; page++) {
+        const result = await firstValueFrom(this.api.list({ ...base, page }));
+        rows.push(...result.items);
+        if (rows.length >= result.total || result.items.length === 0) break;
+      }
+      downloadCsv(
+        `vendas-${this.range().from}-a-${this.range().to}.csv`,
+        ['Pedido', 'Data', 'Cliente', 'Loja', 'Pagamento', 'Total', 'Status'],
+        rows.map((r) => [
+          r.number,
+          formatDateTime(r.createdAt),
+          r.customerName ?? 'Consumidor final',
+          r.storeName,
+          PAYMENT_LABEL[r.paymentMethod],
+          r.total.toFixed(2).replace('.', ','),
+          SALE_STATUS[r.status].label,
+        ]),
+      );
+    } catch (error) {
+      this.toast.error(errorMessage(error));
+    } finally {
+      this.exporting.set(false);
     }
   }
 }

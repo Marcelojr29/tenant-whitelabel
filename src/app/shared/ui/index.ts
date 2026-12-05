@@ -16,3 +16,5 @@ export * from './search-input';
 export * from './status-pill';
 export * from './toast-host';
 export * from './toggle';
+export * from './global-search';
+export * from './period-select';

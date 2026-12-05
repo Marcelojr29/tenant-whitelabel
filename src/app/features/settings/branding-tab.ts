@@ -14,11 +14,13 @@ import { errorMessage } from '@core/http/api-error';
 import type { TenantBranding } from '@core/models';
 import { ToastService } from '@core/notifications/toast.service';
 import { TenantService, readableTextColor } from '@core/tenant/tenant.service';
+import { AuthStore } from '@core/auth/auth.store';
 import { fieldError } from '@shared/forms';
 import { Button } from '@shared/ui/button';
 import { Card } from '@shared/ui/card';
 import { Field, UiInput } from '@shared/ui/field';
 import { Icon } from '@shared/ui/icon';
+import { ModulesTab } from './modules-tab';
 
 interface BrandingModel {
   displayName: string;
@@ -34,106 +36,165 @@ interface BrandingModel {
 /** Marca do tenant: nome, domínio, cor, logo e textos do login, com pré-visualização ao vivo. */
 @Component({
   selector: 'twl-branding-tab',
-  imports: [FormField, Card, Field, UiInput, Button, Icon],
+  imports: [FormField, Card, Field, UiInput, Button, Icon, ModulesTab],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
-      <ui-card title="Identidade visual">
-        <form class="grid gap-4 sm:grid-cols-2" novalidate (submit)="onSubmit($event)">
-          <ui-field label="Nome de exibição" forId="displayName" [error]="err(f.displayName)"
-            ><input uiInput id="displayName" [formField]="f.displayName"
-          /></ui-field>
-          <ui-field
-            label="Domínio"
-            forId="domain"
-            hint="Endereço em que a loja é acessada."
-            [error]="err(f.domain)"
-            ><input uiInput id="domain" [formField]="f.domain"
-          /></ui-field>
+    <div class="grid items-start gap-4 xl:grid-cols-[1.4fr_1fr]">
+      <div class="flex min-w-0 flex-col gap-4">
+        <ui-card title="Marca e aparência">
+          <form class="grid gap-4 sm:grid-cols-2" novalidate (submit)="onSubmit($event)">
+            <ui-field label="Nome de exibição" forId="displayName" [error]="err(f.displayName)"
+              ><input uiInput id="displayName" [formField]="f.displayName"
+            /></ui-field>
+            <ui-field
+              label="Domínio"
+              forId="domain"
+              hint="Endereço em que a loja é acessada."
+              [error]="err(f.domain)"
+              ><input uiInput id="domain" [formField]="f.domain"
+            /></ui-field>
 
-          <ui-field label="Cor primária" forId="primaryColor" [error]="err(f.primaryColor)">
-            <div class="flex items-center gap-2">
-              <input
-                type="color"
-                aria-label="Selecionar cor"
-                class="h-11 w-14 cursor-pointer rounded-[10px] border border-field bg-surface p-1"
-                [value]="model().primaryColor"
-                (input)="setColor($any($event.target).value)"
-              />
-              <input uiInput id="primaryColor" [formField]="f.primaryColor" />
-            </div>
-          </ui-field>
-
-          <ui-field label="Logo" forId="logo" hint="PNG ou SVG, fundo transparente.">
-            <div class="flex items-center gap-3">
-              @if (logoUrl()) {
-                <img
-                  [src]="logoUrl()"
-                  alt="Logo atual"
-                  class="h-11 max-w-24 rounded border border-line object-contain"
-                />
-              }
-              <label
-                class="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[10px] border border-line-strong px-3 text-sm font-medium hover:bg-canvas"
-              >
-                <ui-icon name="upload" [size]="16" />
-                {{ uploading() ? 'Enviando…' : 'Enviar logo' }}
+            <ui-field label="Cor primária" forId="primaryColor" [error]="err(f.primaryColor)">
+              <div class="flex items-center gap-2">
                 <input
-                  id="logo"
-                  type="file"
-                  accept="image/*"
-                  class="sr-only"
-                  (change)="onLogo($event)"
+                  type="color"
+                  aria-label="Selecionar cor"
+                  class="h-11 w-14 cursor-pointer rounded-[10px] border border-field bg-surface p-1"
+                  [value]="model().primaryColor"
+                  (input)="setColor($any($event.target).value)"
                 />
-              </label>
+                <input uiInput id="primaryColor" [formField]="f.primaryColor" />
+              </div>
+              <div class="mt-2 flex gap-2.5" role="group" aria-label="Cores sugeridas">
+                @for (c of swatches; track c) {
+                  <button
+                    type="button"
+                    class="h-9 w-9 rounded-full border-[3px] border-surface"
+                    [style.background]="c"
+                    [style.box-shadow]="
+                      model().primaryColor.toLowerCase() === c.toLowerCase()
+                        ? '0 0 0 2px ' + c
+                        : 'none'
+                    "
+                    [attr.aria-label]="'Usar a cor ' + c"
+                    [attr.aria-pressed]="model().primaryColor.toLowerCase() === c.toLowerCase()"
+                    (click)="setColor(c)"
+                  ></button>
+                }
+              </div>
+            </ui-field>
+
+            <ui-field label="Logo" forId="logo" hint="PNG ou SVG, fundo transparente.">
+              <div class="flex items-center gap-3">
+                @if (logoUrl()) {
+                  <img
+                    [src]="logoUrl()"
+                    alt="Logo atual"
+                    class="h-11 max-w-24 rounded border border-line object-contain"
+                  />
+                }
+                <label
+                  class="inline-flex h-11 cursor-pointer items-center gap-2 rounded-[10px] border border-line-strong px-3 text-sm font-medium hover:bg-canvas"
+                >
+                  <ui-icon name="upload" [size]="16" />
+                  {{ uploading() ? 'Enviando…' : 'Enviar logo' }}
+                  <input
+                    id="logo"
+                    type="file"
+                    accept="image/*"
+                    class="sr-only"
+                    (change)="onLogo($event)"
+                  />
+                </label>
+              </div>
+            </ui-field>
+
+            <ui-field
+              class="sm:col-span-2"
+              label="Título do login"
+              forId="loginTitle"
+              [error]="err(f.loginTitle)"
+              ><input uiInput id="loginTitle" [formField]="f.loginTitle"
+            /></ui-field>
+            <ui-field class="sm:col-span-2" label="Subtítulo do login" forId="loginSubtitle"
+              ><input uiInput id="loginSubtitle" [formField]="f.loginSubtitle"
+            /></ui-field>
+            <ui-field label="Destaque 1" forId="h1" [optional]="true"
+              ><input uiInput id="h1" [formField]="f.highlight1"
+            /></ui-field>
+            <ui-field label="Destaque 2" forId="h2" [optional]="true"
+              ><input uiInput id="h2" [formField]="f.highlight2"
+            /></ui-field>
+            <ui-field label="Destaque 3" forId="h3" [optional]="true"
+              ><input uiInput id="h3" [formField]="f.highlight3"
+            /></ui-field>
+
+            <div class="flex justify-end sm:col-span-2">
+              <button uiButton type="submit" [disabled]="f().submitting()">Salvar marca</button>
             </div>
-          </ui-field>
+          </form>
+        </ui-card>
+        @if (canWrite) {
+          <twl-modules-tab />
+        }
+      </div>
 
-          <ui-field
-            class="sm:col-span-2"
-            label="Título do login"
-            forId="loginTitle"
-            [error]="err(f.loginTitle)"
-            ><input uiInput id="loginTitle" [formField]="f.loginTitle"
-          /></ui-field>
-          <ui-field class="sm:col-span-2" label="Subtítulo do login" forId="loginSubtitle"
-            ><input uiInput id="loginSubtitle" [formField]="f.loginSubtitle"
-          /></ui-field>
-          <ui-field label="Destaque 1" forId="h1" [optional]="true"
-            ><input uiInput id="h1" [formField]="f.highlight1"
-          /></ui-field>
-          <ui-field label="Destaque 2" forId="h2" [optional]="true"
-            ><input uiInput id="h2" [formField]="f.highlight2"
-          /></ui-field>
-          <ui-field label="Destaque 3" forId="h3" [optional]="true"
-            ><input uiInput id="h3" [formField]="f.highlight3"
-          /></ui-field>
-
-          <div class="flex justify-end sm:col-span-2">
-            <button uiButton type="submit" [disabled]="f().submitting()">Salvar marca</button>
+      <ui-card title="Pré-visualização" class="h-fit">
+        <p class="m-0 mb-2 text-xs font-semibold tracking-wide text-muted uppercase">Login</p>
+        <div class="flex h-44 overflow-hidden rounded-xl border border-line">
+          <div
+            class="flex basis-[70%] flex-col justify-between p-4"
+            [style.background]="model().primaryColor"
+            [style.color]="textColor()"
+          >
+            @if (logoUrl()) {
+              <img [src]="logoUrl()" alt="" class="h-7 max-w-24 self-start object-contain" />
+            } @else {
+              <span class="text-sm font-bold">{{ model().displayName || 'Sua marca' }}</span>
+            }
+            <div>
+              <p class="m-0 text-base leading-tight font-extrabold">
+                {{ model().loginTitle || 'Título do login' }}
+              </p>
+              <p class="m-0 mt-1 text-[11px] opacity-85">{{ model().loginSubtitle }}</p>
+            </div>
           </div>
-        </form>
-      </ui-card>
-
-      <ui-card title="Pré-visualização do login" class="h-fit">
-        <div class="overflow-hidden rounded-xl border border-line">
-          <div class="p-5" [style.background]="model().primaryColor" [style.color]="textColor()">
-            <p class="m-0 text-sm font-bold">{{ model().displayName || 'Sua marca' }}</p>
-            <p class="m-0 mt-6 text-xl leading-tight font-bold">
-              {{ model().loginTitle || 'Título do login' }}
-            </p>
-            <p class="m-0 mt-1.5 text-xs opacity-85">{{ model().loginSubtitle }}</p>
+          <div class="flex basis-[30%] flex-col justify-center gap-2 p-3" aria-hidden="true">
+            <div class="h-2 w-3/5 rounded bg-ink"></div>
+            <div class="h-4 rounded bg-track"></div>
+            <div class="h-4 rounded bg-track"></div>
+            <div class="h-[18px] rounded" [style.background]="model().primaryColor"></div>
           </div>
-          <div class="flex items-center justify-between gap-3 p-4 text-xs text-muted">
-            <span>Botões e links usarão esta cor.</span>
+        </div>
+
+        <p class="m-0 mt-4 mb-2 text-xs font-semibold tracking-wide text-muted uppercase">Menu</p>
+        <div class="flex h-36 overflow-hidden rounded-xl border border-line" aria-hidden="true">
+          <div class="flex w-2/5 flex-col gap-1.5 border-r border-line bg-surface p-2.5">
+            <span class="mb-1 text-[11px] font-bold">{{ model().displayName || 'Sua marca' }}</span>
             <span
-              class="rounded-lg px-3 py-1.5 text-xs font-semibold"
+              class="rounded-md px-2 py-1.5 text-[11px] font-semibold"
               [style.background]="model().primaryColor"
               [style.color]="textColor()"
-              >Entrar</span
+              >Dashboard</span
+            >
+            <span class="rounded-md px-2 py-1.5 text-[11px] text-ink-2">Produtos</span>
+            <span class="rounded-md px-2 py-1.5 text-[11px] text-ink-2">Vendas</span>
+          </div>
+          <div class="flex flex-1 flex-col gap-2 bg-canvas p-3">
+            <div class="h-2 w-1/2 rounded bg-ink"></div>
+            <div class="h-10 rounded bg-surface"></div>
+            <span
+              class="self-start rounded-md px-3 py-1 text-[11px] font-semibold"
+              [style.background]="model().primaryColor"
+              [style.color]="textColor()"
+              >Novo</span
             >
           </div>
         </div>
+        <p class="m-0 mt-3 text-[13px] leading-normal text-muted">
+          A cor primária e a logo valem para o login, o menu, os botões e os gráficos de toda a
+          loja.
+        </p>
       </ui-card>
     </div>
   `,
@@ -143,6 +204,8 @@ export class BrandingTab {
   private readonly tenant = inject(TenantService);
   private readonly toast = inject(ToastService);
   protected readonly err = fieldError;
+  protected readonly canWrite = inject(AuthStore).can('settings:write');
+  protected readonly swatches = ['#1D4ED8', '#0F766E', '#B91C1C', '#7C3AED', '#0F172A'];
 
   private readonly current = rxResource({ stream: () => this.api.branding() });
   protected readonly model = signal<BrandingModel>({

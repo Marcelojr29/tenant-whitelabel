@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import type {
   CashflowPoint,
+  CommissionRow,
+  DateRangeQuery,
   FinanceEntryQuery,
   FinanceSummary,
   FinancialEntry,
@@ -38,5 +40,10 @@ export class FinanceApi {
   /** GET /finance/cashflow?weeks= */
   cashflow(weeks = 4) {
     return this.api.get<CashflowPoint[]>('/finance/cashflow', { weeks });
+  }
+
+  /** GET /finance/commissions?from=&to= */
+  commissions(query: DateRangeQuery = {}) {
+    return this.api.get<CommissionRow[]>('/finance/commissions', query);
   }
 }

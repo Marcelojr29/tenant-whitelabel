@@ -1,5 +1,19 @@
 import type {
   AbcRow,
+  CommissionRow,
+  DefaultBranding,
+  IntegrationKey,
+  IntegrationUpdate,
+  MarginRow,
+  PaymentMethodSetting,
+  ProductImportResult,
+  SalesByPeriodPoint,
+  SearchResults,
+  StockTurnoverRow,
+  StoreInput,
+  StoreSetting,
+  TaxSettings,
+  TicketUpdateRequest,
   AuthUser,
   BrandingSettings,
   CancelSaleRequest,
@@ -1111,7 +1125,317 @@ export function buildMockRouter(): MockRouter {
     };
   });
 
-  r.get('/platform/plans', () => db.PLANS);
+  r.get('/platform/plans', () =>
+    db.PLANS.map((plan) => ({
+      ...plan,
+      tenantsCount: db.platformTenants.filter((t) => t.plan === plan.key).length,
+    })),
+  );
+
+  /* ---- Busca global ---- */
+  r.get('/search', (req): SearchResults => {
+    const q = req.query.str('q');
+    if (!q || q.length < 2) return { products: [], sales: [], customers: [] };
+    return {
+      products: db.products
+        .filter((p) => matches(p.name, q) || p.variants.some((v) => matches(v.sku, q)))
+        .slice(0, 5)
+        .map((p) => ({ id: p.id, name: p.name, sku: p.variants[0]?.sku ?? '—' })),
+      sales: db.sales
+        .filter((s) => matches(s.number, q) || matches(s.customer?.name, q))
+        .slice(0, 5)
+        .map((s) => ({ id: s.id, number: s.number, customerName: s.customer?.name ?? null })),
+      customers: db.customers
+        .filter((c) => matches(c.name, q) || matches(c.document, q))
+        .slice(0, 5)
+        .map((c) => ({ id: c.id, name: c.name })),
+    };
+  });
+
+  /* ---- Produtos: imagem e importação ---- */
+  r.post('/products/images', (req) => {
+    const file = (req.body as FormData).get('file');
+    if (!(file instanceof File)) validationError({ file: ['Envie uma imagem PNG ou JPG.'] });
+    if ((file as File).size > 5 * 1024 * 1024)
+      validationError({ file: ['A imagem deve ter até 5 MB.'] });
+    return { url: URL.createObjectURL(file as File) };
+  });
+
+  r.post('/products/import', async (req): Promise<ProductImportResult> => {
+    const file = (req.body as FormData).get('file');
+    if (!(file instanceof File)) validationError({ file: ['Envie um arquivo CSV.'] });
+    const text = await (file as File).text();
+    const lines = text.split(/\r?\n/).filter((l) => l.trim());
+    const sep = (lines[0] ?? '').includes(';') ? ';' : ',';
+    const header = (lines[0] ?? '').split(sep).map((h) => h.trim().toLowerCase());
+    const col = (cells: string[], name: string) => cells[header.indexOf(name)]?.trim() ?? '';
+    if (!header.includes('nome') || !header.includes('sku') || !header.includes('preco'))
+      validationError({ file: ['O CSV precisa das colunas nome, sku e preco.'] });
+    const result: ProductImportResult = { imported: 0, skipped: 0, errors: [] };
+    lines.slice(1).forEach((line, i) => {
+      const cells = line.split(sep);
+      const lineNo = i + 2;
+      const price = Number(col(cells, 'preco').replace(',', '.'));
+      const sku = col(cells, 'sku');
+      if (!col(cells, 'nome') || !sku || !(price > 0)) {
+        result.errors.push({
+          line: lineNo,
+          message: 'Nome, SKU e preço válidos são obrigatórios.',
+        });
+        return;
+      }
+      if (db.products.some((p) => p.variants.some((v) => v.sku === sku))) {
+        result.skipped++;
+        return;
+      }
+      const category =
+        db.CATEGORIES.find((c) => c.name.toLowerCase() === col(cells, 'categoria').toLowerCase()) ??
+        db.CATEGORIES[0];
+      const variantId = db.uid('va');
+      const stock = Number(col(cells, 'estoque')) || 0;
+      db.variantStock.set(variantId, { st_centro: stock, st_shopping: 0, st_norte: 0 });
+      const attributes: Record<string, string> = {};
+      if (col(cells, 'tamanho')) attributes['Tamanho'] = col(cells, 'tamanho');
+      if (col(cells, 'cor')) attributes['Cor'] = col(cells, 'cor');
+      db.products.unshift({
+        id: db.uid('pr'),
+        name: col(cells, 'nome'),
+        description: '',
+        categoryId: category.id,
+        brandId: null,
+        unit: 'UN',
+        costPrice: Number(col(cells, 'custo').replace(',', '.')) || 0,
+        salePrice: price,
+        minStock: 5,
+        active: true,
+        images: [],
+        fiscal: { ncm: db.taxSettings.defaultNcm, cfop: db.taxSettings.defaultCfop },
+        variants: [
+          {
+            id: variantId,
+            sku,
+            barcode: col(cells, 'codigo_barras') || null,
+            attributes,
+            salePrice: null,
+            stock,
+          },
+        ],
+        createdAt: db.isoNow(),
+        updatedAt: db.isoNow(),
+      });
+      result.imported++;
+    });
+    return result;
+  });
+
+  /* ---- Financeiro: comissões ---- */
+  const COMMISSION_RATE: Record<string, number> = { u_ana: 2, u_bruno: 2, u_camila: 2.5 };
+  r.get('/finance/commissions', (req): CommissionRow[] => {
+    const from = req.query.str('from');
+    const to = req.query.str('to');
+    return db.SELLERS.map((seller) => {
+      const list = db.sales.filter(
+        (s) => s.status === 'paid' && s.sellerId === seller.id && inRange(s.createdAt, from, to),
+      );
+      const revenue = round2(list.reduce((a, s) => a + s.total, 0));
+      const ratePct = COMMISSION_RATE[seller.id] ?? 2;
+      return {
+        sellerId: seller.id,
+        sellerName: seller.name,
+        salesCount: list.length,
+        revenue,
+        ratePct,
+        commission: round2((revenue * ratePct) / 100),
+      };
+    }).sort((a, b) => b.commission - a.commission);
+  });
+
+  /* ---- Relatórios: período, margem e giro ---- */
+  r.get('/reports/sales-by-period', (req): SalesByPeriodPoint[] => {
+    const byDay = new Map<string, { revenue: number; count: number }>();
+    for (const sale of reportSales(req)) {
+      const day = sale.createdAt.slice(0, 10);
+      const row = byDay.get(day) ?? { revenue: 0, count: 0 };
+      row.revenue += sale.total;
+      row.count++;
+      byDay.set(day, row);
+    }
+    return [...byDay.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([date, v]) => ({
+        date,
+        revenue: round2(v.revenue),
+        salesCount: v.count,
+        averageTicket: round2(v.revenue / v.count),
+      }));
+  });
+
+  const soldByProduct = (req: MockRequest) => {
+    const map = new Map<string, { name: string; qty: number; revenue: number; cost: number }>();
+    for (const sale of reportSales(req)) {
+      for (const item of sale.items) {
+        const found = db.findVariant(item.variantId);
+        if (!found) continue;
+        const row = map.get(found.product.id) ?? {
+          name: found.product.name,
+          qty: 0,
+          revenue: 0,
+          cost: 0,
+        };
+        row.qty += item.quantity;
+        row.revenue += item.total;
+        row.cost += found.product.costPrice * item.quantity;
+        map.set(found.product.id, row);
+      }
+    }
+    return map;
+  };
+
+  r.get('/reports/margin', (req): MarginRow[] =>
+    [...soldByProduct(req).entries()]
+      .map(([productId, v]) => ({
+        productId,
+        productName: v.name,
+        quantity: v.qty,
+        revenue: round2(v.revenue),
+        cost: round2(v.cost),
+        margin: round2(v.revenue - v.cost),
+        marginPct: v.revenue ? round2(((v.revenue - v.cost) / v.revenue) * 100) : 0,
+      }))
+      .sort((a, b) => b.margin - a.margin),
+  );
+
+  r.get('/reports/stock-turnover', (req): StockTurnoverRow[] => {
+    const from = req.query.str('from');
+    const to = req.query.str('to');
+    const days = Math.max(
+      1,
+      from && to ? Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1 : 7,
+    );
+    return [...soldByProduct(req).entries()]
+      .map(([productId, v]) => {
+        const product = db.products.find((p) => p.id === productId);
+        const stock = product ? db.productStock(product) : 0;
+        const averageStock = Math.max(1, round2(stock + v.qty / 2));
+        return {
+          productId,
+          productName: v.name,
+          soldUnits: v.qty,
+          averageStock,
+          turnover: round2(v.qty / averageStock),
+          coverageDays: v.qty > 0 ? Math.round(stock / (v.qty / days)) : null,
+        };
+      })
+      .sort((a, b) => b.turnover - a.turnover);
+  });
+
+  /* ---- Configurações: filiais, pagamentos, impostos, integrações ---- */
+  const validateStore = (input: StoreInput) => {
+    const details: Record<string, string[]> = {};
+    if (!input.name?.trim()) details['name'] = ['Informe o nome da filial.'];
+    if (!/^[A-Za-z0-9]{2,5}$/.test(input.code ?? ''))
+      details['code'] = ['Use de 2 a 5 letras ou números.'];
+    if (Object.keys(details).length) validationError(details);
+  };
+  r.get('/settings/stores', () => db.storeSettings);
+  r.post('/settings/stores', (req): StoreSetting => {
+    const input = body<StoreInput>(req);
+    validateStore(input);
+    const store: StoreSetting = { ...input, code: input.code.toUpperCase(), id: db.uid('st') };
+    db.storeSettings.push(store);
+    db.STORES.push({ id: store.id, name: store.name, code: store.code, active: store.active });
+    return store;
+  });
+  r.put('/settings/stores/:id', (req): StoreSetting => {
+    const input = body<StoreInput>(req);
+    validateStore(input);
+    const store = db.storeSettings.find((s) => s.id === req.params['id']) ?? notFound('Filial');
+    Object.assign(store, input, { code: input.code.toUpperCase() });
+    const ref = db.STORES.find((s) => s.id === store.id);
+    if (ref) Object.assign(ref, { name: store.name, code: store.code, active: store.active });
+    return store;
+  });
+
+  r.get('/settings/payment-methods', () => db.paymentMethodSettings);
+  r.put('/settings/payment-methods', (req) => {
+    const { methods } = body<{ methods: PaymentMethodSetting[] }>(req);
+    if (!methods.some((m) => m.enabled))
+      validationError({ methods: ['Mantenha ao menos uma forma de pagamento ativa.'] });
+    if (methods.some((m) => m.maxInstallments < 1 || m.maxInstallments > 12))
+      validationError({ methods: ['O número de parcelas deve ficar entre 1 e 12.'] });
+    db.paymentMethodSettings.splice(0, db.paymentMethodSettings.length, ...methods);
+    return db.paymentMethodSettings;
+  });
+
+  r.get('/settings/taxes', () => db.taxSettings);
+  r.put('/settings/taxes', (req) => {
+    const input = body<TaxSettings>(req);
+    const pcts = [input.icmsPct, input.pisPct, input.cofinsPct, input.issPct];
+    if (pcts.some((p) => !(p >= 0 && p <= 100)))
+      validationError({ icmsPct: ['Os percentuais devem ficar entre 0 e 100.'] });
+    return Object.assign(db.taxSettings, input);
+  });
+
+  const publicIntegration = ({ apiKey: _apiKey, ...rest }: (typeof db.integrations)[number]) =>
+    rest;
+  r.get('/settings/integrations', () => db.integrations.map(publicIntegration));
+  r.put('/settings/integrations/:key', (req) => {
+    const item =
+      db.integrations.find((i) => i.key === (req.params['key'] as IntegrationKey)) ??
+      notFound('Integração');
+    const input = body<IntegrationUpdate>(req);
+    if (input.enabled && !item.apiKey && !input.apiKey)
+      validationError({ apiKey: ['Informe a chave de API para ativar.'] });
+    if (input.apiKey) {
+      item.apiKey = input.apiKey;
+      item.apiKeyMasked = `••••${input.apiKey.slice(-4)}`;
+    }
+    item.enabled = input.enabled;
+    return publicIntegration(item);
+  });
+
+  /* ---- Plataforma: faturas, marca padrão, logs e suporte ---- */
+  r.get('/platform/invoices', (req) => {
+    const status = req.query.str('status');
+    const q = req.query.str('q');
+    const items = db.invoices
+      .filter((i) => !status || i.status === status)
+      .filter((i) => !q || matches(i.companyName, q))
+      .sort(
+        (a, b) =>
+          b.reference.localeCompare(a.reference) || a.companyName.localeCompare(b.companyName),
+      );
+    return paginate(items, req.query);
+  });
+
+  r.get('/platform/default-branding', () => db.defaultBranding);
+  r.put('/platform/default-branding', (req): DefaultBranding => {
+    const input = body<DefaultBranding>(req);
+    if (!/^#[0-9a-fA-F]{6}$/.test(input.primaryColor))
+      validationError({ primaryColor: ['Use uma cor no formato #RRGGBB.'] });
+    return Object.assign(db.defaultBranding, input);
+  });
+
+  r.get('/platform/audit-logs', (req) => {
+    const q = req.query.str('q');
+    const items = db.auditLogs.filter(
+      (l) => !q || matches(l.actor, q) || matches(l.action, q) || matches(l.target, q),
+    );
+    return paginate(items, req.query);
+  });
+
+  r.get('/platform/tickets', (req) => {
+    const status = req.query.str('status');
+    const q = req.query.str('q');
+    const items = db.tickets
+      .filter((t) => !status || t.status === status)
+      .filter((t) => !q || matches(t.subject, q) || matches(t.companyName, q));
+    return paginate(items, req.query);
+  });
+  r.patch('/platform/tickets/:id', (req) => {
+    const ticket = db.tickets.find((t) => t.id === req.params['id']) ?? notFound('Chamado');
+    return Object.assign(ticket, body<TicketUpdateRequest>(req));
+  });
 
   return r;
 }

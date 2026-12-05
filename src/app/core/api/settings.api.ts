@@ -3,8 +3,15 @@ import type {
   BrandingSettings,
   CompanySettings,
   Id,
+  IntegrationSetting,
+  IntegrationKey,
+  IntegrationUpdate,
   LogoUploadResponse,
   ModuleSetting,
+  PaymentMethodSetting,
+  StoreInput,
+  StoreSetting,
+  TaxSettings,
   UpdateModulesRequest,
   UserAccount,
   UserInput,
@@ -65,5 +72,50 @@ export class SettingsApi {
   /** PUT /settings/users/:id */
   updateUser(id: Id, body: UserInput) {
     return this.api.put<UserAccount>(`/settings/users/${id}`, body);
+  }
+
+  /** GET /settings/stores */
+  stores() {
+    return this.api.get<StoreSetting[]>('/settings/stores');
+  }
+
+  /** POST /settings/stores */
+  createStore(body: StoreInput) {
+    return this.api.post<StoreSetting>('/settings/stores', body);
+  }
+
+  /** PUT /settings/stores/:id */
+  updateStore(id: Id, body: StoreInput) {
+    return this.api.put<StoreSetting>(`/settings/stores/${id}`, body);
+  }
+
+  /** GET /settings/payment-methods */
+  paymentMethods() {
+    return this.api.get<PaymentMethodSetting[]>('/settings/payment-methods');
+  }
+
+  /** PUT /settings/payment-methods */
+  updatePaymentMethods(methods: PaymentMethodSetting[]) {
+    return this.api.put<PaymentMethodSetting[]>('/settings/payment-methods', { methods });
+  }
+
+  /** GET /settings/taxes */
+  taxes() {
+    return this.api.get<TaxSettings>('/settings/taxes');
+  }
+
+  /** PUT /settings/taxes */
+  updateTaxes(body: TaxSettings) {
+    return this.api.put<TaxSettings>('/settings/taxes', body);
+  }
+
+  /** GET /settings/integrations */
+  integrations() {
+    return this.api.get<IntegrationSetting[]>('/settings/integrations');
+  }
+
+  /** PUT /settings/integrations/:key */
+  updateIntegration(key: IntegrationKey, body: IntegrationUpdate) {
+    return this.api.put<IntegrationSetting>(`/settings/integrations/${key}`, body);
   }
 }

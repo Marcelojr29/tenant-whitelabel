@@ -29,7 +29,7 @@ export interface CartLine {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Estado da frente de caixa (carrinho, pagamentos, sessão do caixa). Fornecido pelo PosPage. */
+/** Estado da frente de caixa (carrinho, pagamentos, sessão do caixa). Fornecido pelo PdvLayout (o cabeçalho e a página compartilham o mesmo estado). */
 @Injectable()
 export class PosStore {
   private readonly api = inject(PosApi);
@@ -214,6 +214,15 @@ export class PosStore {
     } finally {
       this.finishing.set(false);
     }
+  }
+
+  /** Descarta a venda em andamento (itens, pagamentos, desconto e cliente). */
+  clearSale() {
+    this.cart.set([]);
+    this.payments.set([]);
+    this.discount.set(0);
+    this.customer.set(null);
+    this.cpf.set('');
   }
 
   newSale() {
