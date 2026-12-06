@@ -52,7 +52,7 @@ import { StatusPill, Tone } from '@shared/ui/status-pill';
       <select
         uiInput
         id="store-filter"
-        class="w-auto"
+        class="!w-auto"
         (change)="storeId.set($any($event.target).value)"
       >
         <option value="">Todas as lojas</option>

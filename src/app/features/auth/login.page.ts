@@ -19,7 +19,7 @@ import { Icon } from '@shared/ui/icon';
   template: `
     @if (!forgotMode()) {
       <h2 class="m-0 text-[28px] font-bold tracking-tight">Entrar</h2>
-      <p class="m-0 mt-1.5 mb-7 text-sm text-muted">Acesse sua conta para continuar.</p>
+      <p class="m-0 mt-1.5 mb-7 text-sm text-muted">Acesse o painel da sua loja.</p>
 
       <form class="flex flex-col gap-4" novalidate (submit)="onSubmit($event)">
         <ui-field label="E-mail" forId="email" [error]="err(loginForm.email)">
@@ -34,33 +34,32 @@ import { Icon } from '@shared/ui/icon';
         </ui-field>
 
         <ui-field label="Senha" forId="password" [error]="err(loginForm.password)">
+          <button
+            labelAction
+            type="button"
+            class="text-[13px] font-medium text-primary hover:underline"
+            (click)="forgotMode.set(true)"
+          >
+            Esqueci a senha
+          </button>
           <input
             uiInput
             id="password"
             type="password"
             autocomplete="current-password"
-            placeholder="Sua senha"
+            placeholder="Digite sua senha"
             [formField]="loginForm.password"
           />
         </ui-field>
 
-        <div class="flex items-center justify-between text-[13px]">
-          <label class="flex cursor-pointer items-center gap-2 text-ink-2">
-            <input
-              type="checkbox"
-              class="h-4 w-4 accent-[var(--color-primary)]"
-              [formField]="loginForm.rememberMe"
-            />
-            Manter conectado
-          </label>
-          <button
-            type="button"
-            class="font-medium text-primary hover:underline"
-            (click)="forgotMode.set(true)"
-          >
-            Esqueci a senha
-          </button>
-        </div>
+        <label class="flex cursor-pointer items-center gap-2 text-[13px] text-ink-2">
+          <input
+            type="checkbox"
+            class="h-4 w-4 accent-[var(--color-primary)]"
+            [formField]="loginForm.rememberMe"
+          />
+          Manter conectado
+        </label>
 
         @if (formError()) {
           <p class="m-0 rounded-lg bg-danger-bg px-3 py-2 text-[13px] text-danger-fg" role="alert">

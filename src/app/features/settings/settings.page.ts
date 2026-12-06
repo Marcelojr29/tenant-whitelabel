@@ -29,7 +29,7 @@ import { UsersTab } from './users-tab';
     <div class="grid items-start gap-4 lg:grid-cols-[210px_minmax(0,1fr)]">
       <nav
         aria-label="Seções de configuração"
-        class="flex gap-0.5 overflow-x-auto rounded-xl border border-line bg-surface p-2.5 lg:flex-col lg:overflow-visible"
+        class="scrollbar-thin flex gap-0.5 overflow-x-auto rounded-xl border border-line bg-surface p-2.5 lg:flex-col lg:overflow-visible"
       >
         @for (t of tabs(); track t.value) {
           <button

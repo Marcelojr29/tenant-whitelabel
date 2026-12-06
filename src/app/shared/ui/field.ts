@@ -12,7 +12,8 @@ import {
   host: {
     class:
       'h-11 w-full rounded-[10px] border border-field bg-surface px-3.5 text-sm text-ink ' +
-      'placeholder:text-muted disabled:bg-canvas disabled:text-muted aria-[invalid=true]:border-danger-fg',
+      'placeholder:text-muted disabled:bg-canvas disabled:text-muted aria-[invalid=true]:border-danger-fg ' +
+      '[-moz-appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none',
   },
 })
 export class UiInput {}
@@ -26,12 +27,15 @@ export class UiInput {}
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-1.5' },
   template: `
-    <label [attr.for]="forId()" class="text-[13px] font-medium text-ink">
-      {{ label() }}
-      @if (optional()) {
-        <span class="font-normal text-muted">(opcional)</span>
-      }
-    </label>
+    <div class="flex items-center justify-between gap-2">
+      <label [attr.for]="forId()" class="text-[13px] font-medium text-ink">
+        {{ label() }}
+        @if (optional()) {
+          <span class="font-normal text-muted">(opcional)</span>
+        }
+      </label>
+      <ng-content select="[labelAction]" />
+    </div>
     <ng-content />
     @if (error()) {
       <p class="m-0 text-xs text-danger-fg" role="alert">{{ error() }}</p>

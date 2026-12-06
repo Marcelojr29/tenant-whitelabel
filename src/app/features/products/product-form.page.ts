@@ -195,17 +195,17 @@ function toModel(p: Product): ProductModel {
           >
             <ui-icon name="plus" [size]="16" /> Adicionar variação
           </button>
-          <div class="overflow-x-auto">
-            <div class="flex min-w-[720px] flex-col gap-2">
+          <div class="scrollbar-thin overflow-x-auto">
+            <div class="flex min-w-[800px] flex-col gap-2">
               <div
-                class="grid grid-cols-[72px_110px_minmax(0,1.2fr)_minmax(0,1.2fr)_100px_92px_36px] gap-2 border-b border-line px-0.5 pb-2 text-xs font-semibold text-muted"
+                class="grid grid-cols-[72px_110px_minmax(0,1.2fr)_minmax(0,1.2fr)_130px_96px_36px] gap-2 border-b border-line px-0.5 pb-2 text-xs font-semibold text-muted"
               >
                 <span>Tamanho</span><span>Cor</span><span>SKU</span><span>Código de barras</span>
                 <span>Preço próprio</span><span>Estoque</span><span></span>
               </div>
               @for (v of f.variants; track $index; let i = $index) {
                 <div
-                  class="grid grid-cols-[72px_110px_minmax(0,1.2fr)_minmax(0,1.2fr)_100px_92px_36px] items-start gap-2"
+                  class="grid grid-cols-[72px_110px_minmax(0,1.2fr)_minmax(0,1.2fr)_130px_96px_36px] items-start gap-2"
                 >
                   <input uiInput [attr.aria-label]="'Tamanho ' + (i + 1)" [formField]="v.size" />
                   <input uiInput [attr.aria-label]="'Cor ' + (i + 1)" [formField]="v.color" />

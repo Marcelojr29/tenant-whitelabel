@@ -16,28 +16,30 @@ import { BrandMark } from './brand-mark';
         aria-label="Apresentação da marca"
       >
         <div
-          class="pointer-events-none absolute -right-24 -bottom-24 h-[420px] w-[420px] rounded-full bg-white/10"
+          class="pointer-events-none absolute top-0 right-16 h-72 w-72 rounded-full border border-white/10"
           aria-hidden="true"
         ></div>
         <div
-          class="pointer-events-none absolute -top-16 left-1/3 h-56 w-56 rounded-full bg-white/5"
+          class="pointer-events-none absolute top-24 -right-20 h-[420px] w-[420px] rounded-full border border-white/10"
+          aria-hidden="true"
+        ></div>
+        <div
+          class="pointer-events-none absolute top-56 right-24 h-[640px] w-[640px] rounded-full border border-white/10"
           aria-hidden="true"
         ></div>
 
         <twl-brand-mark [onDark]="true" />
 
-        <div class="relative max-w-xl">
-          <h1 class="m-0 text-[44px] leading-[1.1] font-bold tracking-tight">
+        <div class="relative max-w-2xl">
+          <h1 class="m-0 text-[56px] leading-[1.08] font-bold tracking-tight">
             {{ branding().loginTitle }}
           </h1>
-          <p class="m-0 mt-4 text-lg opacity-85">{{ branding().loginSubtitle }}</p>
+          <p class="m-0 mt-5 text-xl opacity-85">{{ branding().loginSubtitle }}</p>
           @if (branding().loginHighlights.length) {
-            <ul class="m-0 mt-8 flex list-none flex-col gap-3 p-0">
+            <ul class="m-0 mt-8 flex list-none flex-row flex-wrap items-center gap-x-8 gap-y-3 p-0">
               @for (item of branding().loginHighlights; track item) {
-                <li class="flex items-center gap-3 text-base">
-                  <span class="flex h-6 w-6 items-center justify-center rounded-full bg-white/20">
-                    <ui-icon name="check" [size]="14" />
-                  </span>
+                <li class="flex items-center gap-2 text-lg font-semibold whitespace-nowrap">
+                  <ui-icon name="check" [size]="20" />
                   {{ item }}
                 </li>
               }

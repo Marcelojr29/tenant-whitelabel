@@ -49,7 +49,7 @@ const ALIGN = { left: 'text-left', right: 'text-right', center: 'text-center' } 
   selector: 'ui-data-table',
   imports: [NgTemplateOutlet, EmptyState],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block overflow-x-auto' },
+  host: { class: 'scrollbar-thin block overflow-x-auto' },
   template: `
     <table class="w-full border-collapse text-sm">
       <thead>
