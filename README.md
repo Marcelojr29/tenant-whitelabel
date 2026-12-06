@@ -1,59 +1,54 @@
-# TenantWhiteLabel
+# Tenant White Label — Front-end (Angular 22)
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.0.8.
+Front-end de um sistema **white label para varejo**: o mesmo código atende vários clientes (tenants), cada um com
+sua marca (nome, logo, cor), módulos e usuários. O tenant é descoberto pelo domínio acessado.
 
-## Development server
+## Stack
 
-To start a local development server, run:
+Angular 22 (standalone, signals, zoneless, OnPush) · Signal Forms · Tailwind CSS v4 (tokens em `src/styles.css`) ·
+`@angular/cdk` (diálogos) · `@lucide/angular` (ícones) · Chart.js (carregado sob demanda) · Inter (`@fontsource-variable/inter`) · Vitest.
 
-```bash
-ng serve
-```
-
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+## Começando
 
 ```bash
-ng generate component component-name
+npm install
+npm start          # ng serve em http://localhost:4200 — já com backend falso (dados fictícios)
+npm run build      # build de produção
+npm test           # testes (vitest)
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
+Logins de demonstração (senha `123456`): `gerente@modaaurora.com.br` (proprietário), `caixa@modaaurora.com.br` (PDV),
+`estoque@modaaurora.com.br`, `admin@plataforma.com` (super admin).
+O segundo tenant de exemplo é `pdv.bompreco.com.br` (cor e módulos diferentes) — acesse por um host com esse nome ou altere `devTenantHost`.
 
-```bash
-ng generate --help
+## Telas
+
+Login (70% marca / 30% formulário) · Dashboard · Produtos · Cadastro de produto · Estoque · Frente de caixa (PDV) · Vendas ·
+Clientes · Financeiro (contas a pagar/receber, fluxo de caixa, comissões) · Relatórios (Curva ABC, vendas por período, margem, vendedores, lojas, giro de estoque, exportar PDF/CSV) ·
+Configurações (marca com pré-visualização e módulos, empresa, filiais, usuários, formas de pagamento, impostos, integrações) ·
+Super admin (tenants, planos e assinaturas, faturamento, marca padrão, logs de auditoria, suporte).
+
+## Estrutura
+
+```
+src/app
+├── core/        modelos (payloads), api/ (services HTTP), http/ (interceptors), auth/, tenant/, guards/, mock/
+├── shared/      ui/ (biblioteca de componentes), format.ts, labels.ts, forms.ts
+├── layout/      auth-layout, shell-layout (sidebar), pdv-layout, platform-layout
+└── features/    uma pasta por tela (auth, dashboard, products, inventory, pos, sales, customers, finance, reports, settings, platform)
 ```
 
-## Building
+Aliases: `@core/*`, `@shared/*`, `@layout/*`, `@features/*`, `@env/*`.
 
-To build the project run:
+## Conectando a API real
 
-```bash
-ng build
-```
+O contrato completo (endpoints, query params, payloads JSON, erros, headers) está em [`docs/API-CONTRACT.md`](docs/API-CONTRACT.md).
+Em `src/environments/environment.development.ts`, `useMocks: true` liga o backend falso; troque para `false` e aponte `apiUrl`.
+Em produção (`environment.ts`) os mocks ficam desligados e nem entram no bundle inicial.
 
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
+## White label em resumo
 
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+- `provideAppInitializer` chama `GET /tenant/config?host=<domínio>` antes de renderizar e aplica `--color-primary` (todas as
+  cores derivadas usam `color-mix`).
+- Cada rota protegida combina `authGuard` + `moduleGuard` (módulo ativo no plano) + `permissionGuard` (perfil).
+- O menu lateral só mostra o que o tenant contratou e o usuário pode acessar.

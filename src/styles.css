@@ -1,3 +1,103 @@
-/* You can add global styles to this file, and also import other style files */
-
 @import 'tailwindcss';
+
+/*
+ * Design tokens do sistema.
+ * --color-primary é sobrescrito em runtime pelo TenantService com a cor da marca do tenant;
+ * as variações (soft/muted) são derivadas dela com color-mix, então tudo muda junto.
+ */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-primary: #1d4ed8;
+  --color-primary-fg: #ffffff;
+  --color-primary-soft: color-mix(in srgb, var(--color-primary) 10%, white);
+  --color-primary-muted: color-mix(in srgb, var(--color-primary) 35%, white);
+  --color-primary-strong: color-mix(in srgb, var(--color-primary) 85%, black);
+
+  --color-ink: #0f172a;
+  --color-ink-2: #334155;
+  --color-muted: #5b6472;
+  --color-line: #e3e6eb;
+  --color-line-soft: #f0f2f5;
+  --color-line-strong: #d4dae3;
+  --color-field: #aeb6c2;
+  --color-canvas: #f4f5f7;
+  --color-surface: #ffffff;
+  --color-track: #eef0f4;
+
+  --color-success-bg: #dcfce7;
+  --color-success-fg: #166534;
+  --color-warning-bg: #fef3c7;
+  --color-warning-fg: #92400e;
+  --color-danger-bg: #fee2e2;
+  --color-danger-fg: #991b1b;
+  --color-info-bg: #dbeafe;
+  --color-info-fg: #1e40af;
+  --color-violet-bg: #ede9fe;
+  --color-violet-fg: #5b21b6;
+  --color-neutral-bg: #e8ebf0;
+  --color-neutral-fg: #334155;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
+  }
+}
+
+/* Barra de rolagem fina para áreas com overflow horizontal (ex.: tabelas, abas). */
+@utility scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+
+  &::-webkit-scrollbar {
+    height: 8px;
+    width: 8px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: var(--color-line-strong);
+    border-radius: 9999px;
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-muted);
+  }
+}
+
+/* Fundo escurecido dos diálogos (CDK Dialog usa o backdropClass informado em DialogService). */
+.twl-dialog-backdrop {
+  background: rgb(15 23 42 / 0.45);
+}
+
+/* Impressão / "Exportar PDF": só o conteúdo da página, sem menu lateral nem controles. */
+@media print {
+  .no-print,
+  aside,
+  header:has(button[aria-label='Abrir menu']) {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+  main {
+    padding: 0 !important;
+  }
+}
